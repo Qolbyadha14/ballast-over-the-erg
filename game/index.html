@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ballast Over the Erg — Airship Mooring Run</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #17303a; height: 100%; }
+  body { display: flex; align-items: center; justify-content: center; }
+  canvas {
+    width: min(100vw, calc(100vh * 16 / 9));
+    height: auto;
+    display: block;
+    box-shadow: 0 12px 48px rgba(0, 0, 0, 0.55);
+  }
+</style>
+</head>
+<body>
+<canvas id="game" width="1280" height="720"
+  aria-label="Ballast Over the Erg: fly an airship over a dune sea, drop water crates and moor at desert masts"></canvas>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
