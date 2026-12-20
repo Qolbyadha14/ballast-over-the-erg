@@ -12,7 +12,7 @@ export function stageShot(state, name) {
     state.ship.temp = 64; state.ship.burnerOn = true;
     state.score = 0;
   } else if (name === 'mooring') {
-    // Easing into the Oasis Mast ring over palms and pool.
+    // Easing into the Waterhole Strip ring over palms and pool.
     startMission(state, 0);
     state.score = 420;
     state.time = 12;
@@ -21,7 +21,7 @@ export function stageShot(state, name) {
       gas: 68, ballast: 5, hull: 100, burnerOn: false, ventOn: true,
       windNow: 2.5,
     });
-    state.events = ['Slow… slow… let the ring take her nose'];
+    state.events = ['Slow… slow… keep the rotor fed, let the gate take her'];
     state.bannerT = 0;
   } else if (name === 'haboob') {
     // Mission 3: riding the High Road with the dust wall astern.
@@ -33,7 +33,7 @@ export function stageShot(state, name) {
       gas: 29, ballast: 3, hull: 84, burnerOn: true, heading: 90,
       windNow: 11.8,
     });
-    state.events = ['HABOOB ASTERN — ride the High Road, sink late for Salt Pan'];
+    state.events = ['DUST WALL ASTERN — ride the High Road, sink late for Dry Pan'];
     state.bannerT = 0;
   } else {
     // Cover: crate falling toward the caravan pad, low wind dragging
