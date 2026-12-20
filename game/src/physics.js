@@ -15,7 +15,10 @@ export function stepShip(state, input, dt) {
   const wind = windAt(m, s.alt, state.time);
   s.windNow = wind;
 
-  // --- heat: burner, vent, passive cooling ---
+  // --- rotor: an unpowered rotor only lifts while air moves
+  // through it. Airspeed feeds rpm; flying slow starves it, the
+  // prerotator (W, burns fuel) spins it back up, flaring (S)
+  // brakes the disc. temp carries rotor rpm x10 internally.
   s.burnerOn = Boolean(input.burner && s.gas > 0);
   s.ventOn = Boolean(input.vent);
   if (s.burnerOn) {
@@ -23,7 +26,8 @@ export function stepShip(state, input, dt) {
     s.gas = Math.max(0, s.gas - 3.4 * dt);
   }
   if (s.ventOn) s.temp -= SHIP.ventCool * dt;
-  s.temp += (SHIP.tempAmbient - s.temp) * SHIP.coolRate * dt;
+  const rotorEq = clamp(30 + Math.abs(s.vx) * 2.6, 30, 80);
+  s.temp += (rotorEq - s.temp) * 0.16 * dt;
   s.temp = clamp(s.temp, 8, 118);
 
   // --- ballast: one-way lift ---
@@ -31,7 +35,7 @@ export function stepShip(state, input, dt) {
     s.ballast -= 1;
     state.stats.ballastUsed += 1;
     s.vy += SHIP.ballastKick;
-    state.events = [`Ballast away — ${s.ballast} bags left`];
+    state.events = [`Jump charge spent — ${s.ballast} charges left`];
     state.dropped.push({ x: s.x, alt: s.alt - SHIP.gondolaDrop, vx: s.vx, vy: -1, kind: 'ballast' });
   }
 
@@ -43,9 +47,7 @@ export function stepShip(state, input, dt) {
   }
 
   // --- vertical: buoyancy against drag ---
-  const spent = (MISSIONS[state.mission].ballast - s.ballast);
-  const lift = (s.temp - SHIP.tempNeutral) * SHIP.liftPerDegree
-    + spent * SHIP.ballastLift;
+  const lift = (s.temp - SHIP.tempNeutral) * SHIP.liftPerDegree;
   s.vy += lift * dt;
   s.vy -= s.vy * SHIP.verticalDrag * dt;
   s.vy = clamp(s.vy, -9, 9);
@@ -81,7 +83,7 @@ export function stepShip(state, input, dt) {
       if (dmg > 0) {
         s.hull -= dmg;
         state.shake = Math.min(1, dmg / 22);
-        state.events = [`Keel scraped the erg — hull ${Math.max(0, s.hull)}%`];
+        state.events = [`Skids scraped the savanna — hull ${Math.max(0, s.hull)}%`];
       }
     }
     s.vy = Math.max(0, s.vy);
@@ -89,13 +91,13 @@ export function stepShip(state, input, dt) {
     s.grounded = true;
     if (s.gas <= 0 && s.ballast === 0 && s.temp < SHIP.tempNeutral - 6) {
       state.phase = 'lost';
-      state.events = ['Stranded on the sand — no gas, no ballast, no lift. Press R.'];
+      state.events = ['Stranded in the grass — no fuel, no jump charge, rotor still. Press R.'];
     }
   }
   if (s.hull <= 0) {
     s.hull = 0;
     state.phase = 'lost';
-    state.events = ['The envelope is torn beyond flying. Press R to refly the sortie.'];
+    state.events = ['The rotor is bent beyond flying. Press R to refly the sortie.'];
   }
 
   stepCrates(state, dt);
@@ -158,10 +160,10 @@ function checkMooring(state) {
       state.bannerT = 2.6;
     }
   } else if (dist < SHIP.moorRadius && !cratesDone) {
-    state.events = ['The mast crew waves you off — crates first, captain.'];
+    state.events = ['The rangers wave you off — crates first, pilot.'];
   } else if (dist < SHIP.moorRadius + 6
       && (Math.abs(s.vx) >= SHIP.moorMaxVx || Math.abs(s.vy) >= SHIP.moorMaxVy)) {
-    state.events = ['Too hot for the ring — kill the way on her, then ease in.'];
+    state.events = ['Too hot for the gate — kill the way on her, then ease in.'];
   }
 }
 
