@@ -5,8 +5,8 @@
 
 export const BANDS = [
   { name: 'SURFACE', lo: 0, hi: 48 },
-  { name: 'PALM', lo: 48, hi: 96 },
-  { name: 'KESTREL', lo: 96, hi: 150 },
+  { name: 'ACACIA', lo: 48, hi: 96 },
+  { name: 'EAGLE', lo: 96, hi: 150 },
   { name: 'HIGH ROAD', lo: 150, hi: 400 },
 ];
 
