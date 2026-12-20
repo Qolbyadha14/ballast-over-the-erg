@@ -34,24 +34,28 @@ function duneLayer(ctx, cam, baseAlt, amp, freq, phase, colour, parallax) {
 }
 
 function palm(ctx, x, y, scale, lean) {
-  ctx.strokeStyle = PALETTE.palmDark;
-  ctx.lineWidth = 4 * scale;
+  // Flat-top acacia: forked trunk, wide umbrella canopy.
+  ctx.strokeStyle = '#4a3520';
+  ctx.lineWidth = 4.4 * scale;
   ctx.beginPath();
   ctx.moveTo(x, y);
-  ctx.quadraticCurveTo(x + lean * 10 * scale, y - 26 * scale,
-    x + lean * 20 * scale, y - 44 * scale);
+  ctx.quadraticCurveTo(x + lean * 6 * scale, y - 24 * scale, x + lean * 10 * scale, y - 40 * scale);
   ctx.stroke();
-  const tx = x + lean * 20 * scale, ty = y - 44 * scale;
-  ctx.strokeStyle = PALETTE.palm;
-  ctx.lineWidth = 3.4 * scale;
-  for (let i = 0; i < 9; i += 1) {
-    const a = Math.PI * (0.05 + i * 0.112);
+  ctx.lineWidth = 2.8 * scale;
+  for (const dx of [-26, -8, 14, 30]) {
     ctx.beginPath();
-    ctx.moveTo(tx, ty);
-    ctx.quadraticCurveTo(tx + Math.cos(a) * 20 * scale, ty - Math.sin(a) * 20 * scale,
-      tx + Math.cos(a) * 30 * scale, ty - Math.sin(a) * 8 * scale + 16 * scale);
+    ctx.moveTo(x + lean * 10 * scale, y - 40 * scale);
+    ctx.lineTo(x + (lean * 10 + dx) * scale, y - 54 * scale);
     ctx.stroke();
   }
+  ctx.fillStyle = PALETTE.palm;
+  ctx.beginPath();
+  ctx.ellipse(x + lean * 10 * scale, y - 58 * scale, 46 * scale, 11 * scale, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = PALETTE.palmDark;
+  ctx.beginPath();
+  ctx.ellipse(x + lean * 10 * scale, y - 52 * scale, 38 * scale, 8 * scale, 0, 0, Math.PI * 2);
+  ctx.fill();
 }
 
 function tent(ctx, x, y, scale, colour) {
@@ -70,20 +74,28 @@ function tent(ctx, x, y, scale, colour) {
 }
 
 function camel(ctx, x, y, scale, flip) {
+  // Giraffe waiting by the ranger pad.
   ctx.save();
   ctx.translate(x, y); ctx.scale(flip * scale, scale);
-  ctx.fillStyle = '#7a4a28';
-  ctx.beginPath(); ctx.ellipse(0, -14, 15, 7, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.beginPath(); ctx.ellipse(-2, -21, 6, 5, 0, 0, Math.PI * 2); ctx.fill(); // hump
-  ctx.strokeStyle = '#7a4a28'; ctx.lineWidth = 3.4;
-  ctx.beginPath(); ctx.moveTo(12, -16); ctx.lineTo(19, -26); ctx.stroke();   // neck
-  ctx.beginPath(); ctx.moveTo(19, -26); ctx.lineTo(25, -24); ctx.stroke();   // head
-  ctx.lineWidth = 2.6;
-  for (const lx of [-10, -5, 7, 12]) {
-    ctx.beginPath(); ctx.moveTo(lx, -9); ctx.lineTo(lx + 1, 0); ctx.stroke();
+  ctx.fillStyle = '#d9a84e';
+  ctx.beginPath(); ctx.ellipse(0, -26, 19, 10, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#d9a84e'; ctx.lineWidth = 7; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(14, -30); ctx.lineTo(28, -62); ctx.stroke(); // long neck
+  ctx.fillStyle = '#d9a84e';
+  ctx.beginPath(); ctx.ellipse(32, -64, 8, 5, 0.4, 0, Math.PI * 2); ctx.fill(); // head
+  ctx.strokeStyle = '#8a5a20'; ctx.lineWidth = 2.4;
+  ctx.beginPath(); ctx.moveTo(28, -68); ctx.lineTo(26, -76); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(33, -68); ctx.lineTo(33, -76); ctx.stroke();
+  ctx.strokeStyle = '#c9973f'; ctx.lineWidth = 3.4;
+  for (const lx of [-13, -7, 9, 15]) {
+    ctx.beginPath(); ctx.moveTo(lx, -18); ctx.lineTo(lx, 0); ctx.stroke();
   }
-  ctx.fillStyle = '#c8402e';
-  ctx.fillRect(-7, -24, 10, 5); // saddle blanket
+  ctx.fillStyle = '#a86f2a';
+  for (const [sx2, sy2] of [[-8,-30],[2,-24],[10,-32],[20,-44],[24,-54]]) {
+    ctx.beginPath(); ctx.ellipse(sx2, sy2, 4, 3, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.strokeStyle = '#8a5a20'; ctx.lineWidth = 2.6;
+  ctx.beginPath(); ctx.moveTo(-18, -30); ctx.lineTo(-23, -12); ctx.stroke(); // tail
   ctx.restore();
 }
 
@@ -259,7 +271,7 @@ function drawCaravan(ctx, cam, state) {
   ctx.fillStyle = PALETTE.lampOn;
   ctx.font = 'bold 17px Georgia, serif';
   ctx.textAlign = 'center';
-  ctx.fillText('CARAVAN PAD — DROP WATER HERE', cx, gy - 74);
+  ctx.fillText('RANGER PAD — DROP MEDICINE HERE', cx, gy - 74);
   // Camels and tents waiting for the water
   camel(ctx, cx - 300, gy + 16, 1.25, 1);
   camel(ctx, cx - 248, gy + 22, 1.05, 1);
@@ -332,7 +344,7 @@ function drawMast(ctx, cam, mast, state) {
   ctx.font = 'bold 16px Georgia, serif';
   ctx.textAlign = 'center';
   ctx.fillStyle = 'rgba(23,48,58,0.8)';
-  const label = mast.name.toUpperCase() + (isTarget ? ' — MOOR HERE' : '');
+  const label = mast.name.toUpperCase() + (isTarget ? ' — LAND HERE' : '');
   const w = ctx.measureText(label).width + 18;
   ctx.fillRect(cx - w / 2, headY - ringR - 34, w, 24);
   ctx.fillStyle = isTarget ? PALETTE.lampOn : PALETTE.ink;
