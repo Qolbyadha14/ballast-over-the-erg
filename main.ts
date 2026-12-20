@@ -1,4 +1,4 @@
-// Ballast Over the Erg — airship mooring run over a dune sea.
+// Rotor Over the Acacia — airship mooring run over a dune sea.
 // Hands the game in (Node 22, standard library only): copies
 // game/ and screenshots/ from beside this
 // file to /output and writes /output/dossier.json with the kit's
