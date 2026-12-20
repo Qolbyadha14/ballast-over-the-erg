@@ -68,18 +68,18 @@ export function drawPanel(ctx, state) {
   const hdg = String(Math.round(s.heading)).padStart(3, '0');
   gauge(ctx, 298, gy, 'HEADING', `${hdg}°`, s.vx >= 0 ? 'eastbound' : 'westbound', null, PALETTE.ink);
   const tempColour = s.temp > 92 ? PALETTE.warn : s.temp < 44 ? '#7ec8e3' : PALETTE.good;
-  gauge(ctx, 438, gy, 'ENVELOPE', `${Math.round(s.temp)}°`, s.burnerOn ? 'BURNER LIT' : s.ventOn ? 'VENTING' : 'heat = lift',
+  gauge(ctx, 438, gy, 'ROTOR RPM', `${Math.round(s.temp * 6)}`, s.burnerOn ? 'PREROTATOR ON' : s.ventOn ? 'FLARING' : s.temp < 44 ? 'ROTOR STARVING' : 'airflow = lift',
     s.temp / 118, tempColour);
 
   // Gas, hull, ballast
-  bar(ctx, 586, gy + 2, 196, 'BURNER GAS', s.gas / 100,
+  bar(ctx, 586, gy + 2, 196, 'FUEL', s.gas / 100,
     s.gas < 18 ? PALETTE.warn : '#ff9a3d', `${Math.round(s.gas)}%`);
   bar(ctx, 586, gy + 44, 196, 'HULL', s.hull / 100,
     s.hull < 35 ? PALETTE.warn : PALETTE.good, `${Math.round(s.hull)}%`);
   ctx.fillStyle = PALETTE.brass;
   ctx.font = 'bold 13px Georgia, serif';
   ctx.textAlign = 'left';
-  ctx.fillText(`BALLAST ${s.ballast} · CRATES ${s.crates}`, 586, gy + 94);
+  ctx.fillText(`JUMP ${s.ballast} · CRATES ${s.crates}`, 586, gy + 94);
   for (let i = 0; i < s.ballast; i += 1) {
     ctx.fillStyle = '#b09a72';
     ctx.beginPath();
