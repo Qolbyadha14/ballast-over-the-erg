@@ -7,22 +7,22 @@ import { mastById, CARAVAN_PAD } from './terrain.js';
 
 export const MISSIONS = [
   {
-    name: 'Mission 1 — First Mooring',
-    brief: 'Burner W, vent S, prop A/D. Moor at the Oasis Mast ring, slow and level.',
+    name: 'Mission 1 — First Landing',
+    brief: 'Prerotator W, flare S, prop A/D. Land through the Waterhole Strip gate, slow and level.',
     wind: [1.5, 2.5, 3.5, 4.5], gust: 0,
     start: { x: 330, alt: 78 }, gas: 100, ballast: 6, crates: 0,
     targetMast: 'oasis', needCrates: 0,
   },
   {
-    name: 'Mission 2 — Water for the Caravan',
-    brief: 'Low air blows WEST, high air EAST. Drop 2 crates on the caravan pad (SPACE), then moor at Far Mast.',
+    name: 'Mission 2 — Medicine for the Rangers',
+    brief: 'Low air blows WEST, high air EAST. Drop 2 vet crates on the ranger pad (SPACE), then land at Far Strip.',
     wind: [-6.5, -2, 3.5, 7.5], gust: 0.8,
     start: { x: 1290, alt: 92 }, gas: 92, ballast: 6, crates: 2,
     targetMast: 'far', needCrates: 2,
   },
   {
-    name: 'Mission 3 — The Haboob Edge',
-    brief: 'Gusting layers, thin gas. Ride the High Road east, sink late, moor at Salt Pan Mast.',
+    name: 'Mission 3 — Dust Devil Wall',
+    brief: 'Gusting layers, thin gas. Ride the High Road east, sink late, land at Dry Pan Strip.',
     wind: [-4, 2, 8, 12.5], gust: 4.6,
     start: { x: 2790, alt: 118 }, gas: 56, ballast: 4, crates: 0,
     targetMast: 'salt', needCrates: 0,
@@ -64,7 +64,7 @@ export function targetOf(state) {
   const m = MISSIONS[state.mission];
   if (m.needCrates > 0 && state.cratesLanded + state.crates.length < m.needCrates
       && state.ship.crates > 0) {
-    return { x: CARAVAN_PAD.x, alt: 8, label: 'CARAVAN PAD' };
+    return { x: CARAVAN_PAD.x, alt: 8, label: 'RANGER PAD' };
   }
   const mast = mastById(m.targetMast);
   return { x: mast.x, alt: mast.headAlt, label: mast.name.toUpperCase() + ' RING' };
@@ -76,7 +76,7 @@ export function scoreMooring(state, gentleness) {
   pts += Math.round(state.ship.gas * 2);
   if (gentleness > 0.75) state.stats.gentleMoorings += 1;
   state.score += pts;
-  state.events = [`Moored at ${mastById(m.targetMast).name} — +${pts}`];
+  state.events = [`Landed at ${mastById(m.targetMast).name} — +${pts}`];
   return pts;
 }
 
@@ -86,7 +86,7 @@ export function scoreCrate(state, distFromPad) {
   if (state.stats.bestDrop === null || distFromPad < state.stats.bestDrop) {
     state.stats.bestDrop = Math.round(distFromPad);
   }
-  const words = distFromPad < 10 ? 'BULLSEYE — the caravan cheers'
+  const words = distFromPad < 10 ? 'BULLSEYE — the rangers cheer'
     : distFromPad < 28 ? 'On the pad — water delivered'
     : distFromPad < 55 ? 'In the rings — close enough to haul'
     : 'Long haul over hot sand';
@@ -100,5 +100,5 @@ export function finishRun(state) {
     + Math.round(state.ship.gas * 3);
   state.score += bonus;
   state.phase = 'won';
-  state.events = [`All three sorties flown. Hull, ballast and gas bonus +${bonus}.`];
+  state.events = [`All three sorties flown. Hull, jump charge and fuel bonus +${bonus}.`];
 }
