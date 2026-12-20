@@ -1,186 +1,218 @@
-// Drawing the airship herself: striped envelope with fins and
-// rigging, a gondola with lit windows and a visible crew, burner
-// flame when heating, vent plume when cooling, ballast bags along
-// the keel and the mooring nose cone. Big in frame, always — she
-// is the screenshot.
+// Drawing the gyrocopter herself: a huge unpowered rotor disc
+// over an open tandem cockpit, pusher propeller astern, tail
+// feathers, skids, vet crates slung below. The rotor is the
+// screenshot — its blur disc tilts with lift and its blade tips
+// carry red stripes so the spin reads at contact-sheet size.
 
-import { VIEW, PALETTE, clamp } from './config.js';
+import { PALETTE, clamp } from './config.js';
 import { sx, sy } from './render-world.js';
 
 export function drawShip(ctx, state, cam) {
   const s = state.ship;
   const x = sx(cam, s.x);
   const y = sy(cam, s.alt);
-  const tilt = clamp(s.vy * 0.016 + (s.temp - 52) * 0.0012, -0.14, 0.14)
-    * s.facing;
+  const tilt = clamp(s.vy * 0.02 + (s.temp - 52) * 0.0016, -0.18, 0.18) * s.facing;
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(s.facing, 1);
   ctx.rotate(-tilt);
 
-  const L = 54 * VIEW.sx * 0.98;        // envelope length px (~233)
-  const R = L * 0.27;                   // envelope radius px
-  const gondolaY = R + 42;
+  const bodyY = 34;
+  const hubY = -46;
+  const discR = 172;
 
-  // Shadow of intent: rigging first, behind envelope
-  ctx.strokeStyle = 'rgba(70,48,28,0.75)';
-  ctx.lineWidth = 1.8;
-  for (const fx of [-0.34, -0.14, 0.08, 0.3]) {
-    ctx.beginPath();
-    ctx.moveTo(fx * L, R * 0.82);
-    ctx.lineTo(fx * L * 0.55, gondolaY - 8);
-    ctx.stroke();
-  }
-
-  // Fins (tail, left when facing east)
-  ctx.fillStyle = PALETTE.envelopeStripe;
-  ctx.beginPath();
-  ctx.moveTo(-L * 0.40, -R * 0.25);
-  ctx.lineTo(-L * 0.62, -R * 1.25);
-  ctx.lineTo(-L * 0.50, -R * 0.1);
-  ctx.closePath(); ctx.fill();
-  ctx.beginPath();
-  ctx.moveTo(-L * 0.40, R * 0.3);
-  ctx.lineTo(-L * 0.62, R * 1.3);
-  ctx.lineTo(-L * 0.50, R * 0.12);
-  ctx.closePath(); ctx.fill();
-  ctx.fillStyle = PALETTE.envelopeTrim;
-  ctx.beginPath();
-  ctx.moveTo(-L * 0.44, 0);
-  ctx.lineTo(-L * 0.66, R * 0.55);
-  ctx.lineTo(-L * 0.66, -R * 0.55);
-  ctx.closePath(); ctx.fill();
-
-  // Envelope body
-  const body = ctx.createLinearGradient(0, -R, 0, R);
-  body.addColorStop(0, '#fff8e6');
-  body.addColorStop(0.45, PALETTE.envelope);
-  body.addColorStop(1, '#d9c49a');
-  ctx.fillStyle = body;
-  ctx.beginPath();
-  ctx.ellipse(0, 0, L / 2, R, 0, 0, Math.PI * 2);
-  ctx.fill();
-  // Longitudinal stripes, clipped to the hull
+  // Rotor disc: translucent blur ellipse tilted by lift
+  const discTilt = clamp((s.temp - 52) * 0.0022, -0.07, 0.09);
   ctx.save();
+  ctx.translate(0, hubY);
+  ctx.rotate(-discTilt);
+  const blur = ctx.createLinearGradient(-discR, 0, discR, 0);
+  blur.addColorStop(0, 'rgba(40,40,40,0.05)');
+  blur.addColorStop(0.5, 'rgba(40,40,40,0.30)');
+  blur.addColorStop(1, 'rgba(40,40,40,0.05)');
+  ctx.fillStyle = blur;
   ctx.beginPath();
-  ctx.ellipse(0, 0, L / 2, R, 0, 0, Math.PI * 2);
-  ctx.clip();
-  ctx.fillStyle = PALETTE.envelopeStripe;
-  ctx.fillRect(-L / 2, -R * 0.34, L, R * 0.30);
-  ctx.fillRect(-L / 2, R * 0.42, L, R * 0.22);
-  ctx.fillStyle = PALETTE.envelopeTrim;
-  ctx.fillRect(-L / 2, -R * 0.04, L, R * 0.10);
-  // Panel seams
-  ctx.strokeStyle = 'rgba(120,90,55,0.35)';
-  ctx.lineWidth = 1.4;
-  for (let i = -4; i <= 4; i += 1) {
+  ctx.ellipse(0, 0, discR, 13, 0, 0, Math.PI * 2);
+  ctx.fill();
+  const bladeA = state.time * (2 + s.temp * 0.14);
+  ctx.lineCap = 'round';
+  for (const off of [0, Math.PI]) {
+    const bx = Math.cos(bladeA + off) * discR;
+    const by = Math.sin(bladeA + off) * 13;
+    ctx.strokeStyle = '#2b2b2b';
+    ctx.lineWidth = 7;
     ctx.beginPath();
-    ctx.ellipse(i * L * 0.11, 0, L * 0.055, R, 0, 0, Math.PI * 2);
+    ctx.moveTo(-bx * 0.12, -by * 0.12);
+    ctx.lineTo(bx, by);
+    ctx.stroke();
+    ctx.strokeStyle = PALETTE.envelopeStripe;
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.moveTo(bx * 0.86, by * 0.86);
+    ctx.lineTo(bx, by);
     ctx.stroke();
   }
-  // Name on the hull
-  ctx.fillStyle = PALETTE.envelopeTrim;
-  ctx.font = `bold ${Math.round(R * 0.42)}px Georgia, serif`;
-  ctx.textAlign = 'center';
-  ctx.fillText('ERG QUEEN', L * 0.02, -R * 0.52);
   ctx.restore();
-  ctx.strokeStyle = 'rgba(90,64,36,0.6)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.ellipse(0, 0, L / 2, R, 0, 0, Math.PI * 2);
-  ctx.stroke();
-
-  // Nose mooring cone + rope to the ring when close
   ctx.fillStyle = PALETTE.brass;
-  ctx.beginPath();
-  ctx.moveTo(L / 2 - 4, -7); ctx.lineTo(L / 2 + 16, 0); ctx.lineTo(L / 2 - 4, 7);
-  ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.arc(0, hubY, 8, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#2b2b2b';
+  ctx.beginPath(); ctx.arc(0, hubY, 3.4, 0, Math.PI * 2); ctx.fill();
 
-  // Vent plume from the top valve
-  if (s.ventOn) {
-    ctx.fillStyle = 'rgba(255,255,255,0.75)';
-    for (let i = 0; i < 5; i += 1) {
-      const t = (state.time * 2.2 + i * 0.2) % 1;
-      ctx.beginPath();
-      ctx.arc(L * 0.1 + t * -26, -R - 6 - t * 44, 5 + t * 13, 0, Math.PI * 2);
-      ctx.fill();
-    }
+  // Mast struts cockpit -> hub
+  ctx.strokeStyle = '#3a3a3a';
+  ctx.lineWidth = 6;
+  for (const mx of [-16, 14]) {
+    ctx.beginPath();
+    ctx.moveTo(mx, bodyY - 18);
+    ctx.lineTo(0, hubY + 4);
+    ctx.stroke();
+  }
+  if (s.burnerOn) {
+    ctx.strokeStyle = 'rgba(255,190,60,0.95)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-16, bodyY - 18);
+    ctx.lineTo(0, hubY + 4);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255,214,110,0.98)';
+    ctx.font = 'bold 15px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('PREROTATOR', 0, hubY - 28);
   }
 
-  // Gondola
-  const gw = L * 0.52, gh = 30;
-  const gy = gondolaY;
-  ctx.fillStyle = PALETTE.gondola;
+  // Tail boom + feathers
+  ctx.strokeStyle = PALETTE.envelopeTrim;
+  ctx.lineWidth = 7;
   ctx.beginPath();
-  ctx.moveTo(-gw / 2, gy - gh / 2);
-  ctx.lineTo(gw / 2, gy - gh / 2);
-  ctx.lineTo(gw / 2 - 12, gy + gh / 2);
-  ctx.lineTo(-gw / 2 + 12, gy + gh / 2);
+  ctx.moveTo(-38, bodyY - 6);
+  ctx.lineTo(-118, bodyY - 26);
+  ctx.stroke();
+  ctx.fillStyle = PALETTE.envelopeStripe;
+  ctx.beginPath();
+  ctx.moveTo(-118, bodyY - 26);
+  ctx.lineTo(-132, bodyY - 74);
+  ctx.lineTo(-104, bodyY - 70);
+  ctx.lineTo(-100, bodyY - 24);
   ctx.closePath(); ctx.fill();
-  ctx.strokeStyle = '#4a2f1a'; ctx.lineWidth = 2; ctx.stroke();
-  // Lit windows with crew silhouettes
-  for (let i = 0; i < 4; i += 1) {
-    const wx = -gw / 2 + 14 + i * (gw - 24) / 4;
-    ctx.fillStyle = PALETTE.lampOn;
-    ctx.fillRect(wx, gy - gh / 2 + 6, (gw - 24) / 4 - 7, 15);
-    if (i === 1 || i === 3) {
-      ctx.fillStyle = '#4a2f1a';
-      ctx.beginPath();
-      ctx.arc(wx + 8, gy - 2, 4.6, 0, Math.PI * 2); ctx.fill();
-      ctx.fillRect(wx + 3.5, gy + 2, 9, 8);
-    }
-  }
-  // Propeller at the stern, blurred disc + blades
-  const px = -gw / 2 - 10;
-  ctx.fillStyle = 'rgba(90,64,36,0.30)';
-  ctx.beginPath(); ctx.ellipse(px, gy, 5, 30, 0, 0, Math.PI * 2); ctx.fill();
-  const bladeA = state.time * (6 + Math.abs(s.vx) * 2.4);
-  ctx.strokeStyle = '#4a2f1a'; ctx.lineWidth = 4;
+  ctx.fillStyle = '#fff3d6';
+  ctx.font = 'bold 17px Georgia, serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('VET', -114, bodyY - 44);
+  ctx.fillStyle = PALETTE.envelopeTrim;
+  ctx.beginPath();
+  ctx.ellipse(-112, bodyY - 22, 30, 6, -0.12, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Pusher propeller
+  const px = -52, py = bodyY - 4;
+  ctx.fillStyle = 'rgba(50,50,50,0.28)';
+  ctx.beginPath(); ctx.ellipse(px, py, 6, 46, 0, 0, Math.PI * 2); ctx.fill();
+  const propA = state.time * (8 + Math.abs(s.vx) * 2.2);
+  ctx.strokeStyle = '#2b2b2b'; ctx.lineWidth = 5;
   for (const off of [0, Math.PI]) {
     ctx.beginPath();
-    ctx.moveTo(px, gy);
-    ctx.lineTo(px, gy + Math.sin(bladeA + off) * 29);
+    ctx.moveTo(px, py);
+    ctx.lineTo(px, py + Math.sin(propA + off) * 44);
     ctx.stroke();
   }
   ctx.fillStyle = PALETTE.brass;
-  ctx.beginPath(); ctx.arc(px, gy, 4.5, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(px, py, 5, 0, Math.PI * 2); ctx.fill();
 
-  // Burner flame between gondola and envelope
-  if (s.burnerOn) {
-    const flick = 1 + Math.sin(state.time * 31) * 0.16;
-    const flame = ctx.createRadialGradient(0, gy - gh / 2 - 8, 2, 0, gy - gh / 2 - 8, 30 * flick);
-    flame.addColorStop(0, 'rgba(255,240,180,0.98)');
-    flame.addColorStop(0.45, 'rgba(255,150,50,0.9)');
-    flame.addColorStop(1, 'rgba(255,80,30,0)');
-    ctx.fillStyle = flame;
+  // Fuselage pod
+  const pod = ctx.createLinearGradient(0, bodyY - 30, 0, bodyY + 34);
+  pod.addColorStop(0, '#fff8e6');
+  pod.addColorStop(0.55, PALETTE.envelope);
+  pod.addColorStop(1, '#d9c49a');
+  ctx.fillStyle = pod;
+  ctx.beginPath();
+  ctx.moveTo(-46, bodyY + 6);
+  ctx.quadraticCurveTo(-40, bodyY - 28, 6, bodyY - 30);
+  ctx.quadraticCurveTo(66, bodyY - 26, 84, bodyY + 2);
+  ctx.quadraticCurveTo(70, bodyY + 30, 10, bodyY + 32);
+  ctx.quadraticCurveTo(-34, bodyY + 32, -46, bodyY + 6);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(90,64,36,0.65)'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.save();
+  ctx.clip();
+  ctx.fillStyle = PALETTE.envelopeStripe;
+  ctx.fillRect(-48, bodyY + 8, 136, 9);
+  ctx.fillStyle = PALETTE.envelopeTrim;
+  ctx.font = 'bold 16px Georgia, serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('ACACIA VET', 18, bodyY + 4);
+  ctx.restore();
+
+  // Open tandem cockpit: windscreen, two crew, scarves
+  ctx.fillStyle = 'rgba(160,220,235,0.75)';
+  ctx.beginPath();
+  ctx.moveTo(38, bodyY - 28);
+  ctx.quadraticCurveTo(58, bodyY - 52, 66, bodyY - 24);
+  ctx.lineTo(44, bodyY - 20);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#3a3a3a'; ctx.lineWidth = 2.4; ctx.stroke();
+  for (const [cx2, scarf] of [[24, '#d94f2a'], [-8, '#1fa8a0']]) {
+    ctx.fillStyle = '#5d4030';
+    ctx.beginPath(); ctx.ellipse(cx2, bodyY - 18, 11, 14, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#e8b48a';
+    ctx.beginPath(); ctx.arc(cx2 + 2, bodyY - 38, 9, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#7a4a28';
+    ctx.beginPath(); ctx.arc(cx2 + 2, bodyY - 41, 9.4, Math.PI, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#222';
+    ctx.fillRect(cx2 + 4, bodyY - 40, 8, 4);
+    ctx.strokeStyle = scarf; ctx.lineWidth = 5; ctx.lineCap = 'round';
+    const wave = Math.sin(state.time * 9 + cx2) * 4;
     ctx.beginPath();
-    ctx.moveTo(-11, gy - gh / 2);
-    ctx.quadraticCurveTo(0, gy - gh / 2 - 46 * flick, 11, gy - gh / 2);
-    ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#3a3a3a';
-    ctx.fillRect(-7, gy - gh / 2 - 4, 14, 7);
+    ctx.moveTo(cx2 - 6, bodyY - 34);
+    ctx.quadraticCurveTo(cx2 - 26, bodyY - 36 + wave, cx2 - 44, bodyY - 30 - wave);
+    ctx.stroke();
   }
 
-  // Ballast bags along the keel + crates slung below
-  for (let i = 0; i < s.ballast; i += 1) {
-    const bx = -gw / 2 + 16 + i * 15;
-    ctx.fillStyle = '#b09a72';
+  // Skids
+  ctx.strokeStyle = '#3a3a3a'; ctx.lineWidth = 4;
+  for (const lx of [-24, 34]) {
     ctx.beginPath();
-    ctx.ellipse(bx, gy + gh / 2 + 8, 6.5, 9, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#7a6547'; ctx.lineWidth = 1.6; ctx.stroke();
+    ctx.moveTo(lx, bodyY + 28);
+    ctx.lineTo(lx - 4, bodyY + 52);
+    ctx.stroke();
+  }
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(-52, bodyY + 54);
+  ctx.quadraticCurveTo(8, bodyY + 60, 66, bodyY + 50);
+  ctx.stroke();
+
+  // Jump-charge canisters + vet crates
+  for (let i = 0; i < s.ballast; i += 1) {
+    const bx = -40 + i * 15;
+    ctx.fillStyle = '#c9973f';
+    ctx.fillRect(bx, bodyY + 34, 9, 16);
+    ctx.strokeStyle = '#7a5a20'; ctx.lineWidth = 1.4;
+    ctx.strokeRect(bx, bodyY + 34, 9, 16);
   }
   for (let i = 0; i < s.crates; i += 1) {
-    const cx2 = gw / 2 - 26 - i * 30;
-    ctx.strokeStyle = 'rgba(70,48,28,0.8)'; ctx.lineWidth = 1.8;
+    const cx2 = 44 - i * 32;
+    ctx.strokeStyle = 'rgba(60,44,24,0.85)'; ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(cx2, gy + gh / 2); ctx.lineTo(cx2, gy + gh / 2 + 12);
+    ctx.moveTo(cx2, bodyY + 30); ctx.lineTo(cx2, bodyY + 44);
     ctx.stroke();
-    ctx.fillStyle = '#8a5a30';
-    ctx.fillRect(cx2 - 11, gy + gh / 2 + 12, 22, 18);
-    ctx.strokeStyle = '#5d3820'; ctx.strokeRect(cx2 - 11, gy + gh / 2 + 12, 22, 18);
-    ctx.fillStyle = PALETTE.oasis;
-    ctx.fillRect(cx2 - 4, gy + gh / 2 + 16, 8, 10);
+    ctx.fillStyle = '#f4ead2';
+    ctx.fillRect(cx2 - 13, bodyY + 44, 26, 21);
+    ctx.strokeStyle = '#5d3820'; ctx.strokeRect(cx2 - 13, bodyY + 44, 26, 21);
+    ctx.fillStyle = '#c8402e';
+    ctx.fillRect(cx2 - 3, bodyY + 47, 6, 15);
+    ctx.fillRect(cx2 - 8, bodyY + 51, 16, 6);
+  }
+
+  // Flare rotor wash
+  if (s.ventOn) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+    ctx.lineWidth = 3;
+    for (let i = 0; i < 3; i += 1) {
+      const t = (state.time * 1.8 + i / 3) % 1;
+      ctx.beginPath();
+      ctx.ellipse(0, bodyY + 58 + t * 26, 40 + t * 90, 7 + t * 8, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
   }
 
   ctx.restore();
