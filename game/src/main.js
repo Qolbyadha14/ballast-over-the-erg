@@ -1,4 +1,4 @@
-// Ballast Over the Erg — main loop. Fixed-step physics at 120 Hz,
+// Rotor Over the Acacia — main loop. Fixed-step physics at 120 Hz,
 // chase camera, title / moored / won / lost overlays, and the
 // staged screenshot scenes the dossier is judged by.
 
@@ -104,13 +104,13 @@ function render() {
   drawPanel(ctx, state);
   if (state.phase !== 'title') drawBanner(ctx, state);
   if (state.phase === 'title') drawTitle(ctx);
-  if (state.phase === 'moored') drawOverlay(ctx, 'MOORED',
+  if (state.phase === 'moored') drawOverlay(ctx, 'LANDED',
     `${state.events[0]}  Next sortie launching…`);
-  if (state.phase === 'won') drawOverlay(ctx, 'THE ERG IS CROSSED',
-    `Final score ${state.score} · gentle moorings ${state.stats.gentleMoorings}`
+  if (state.phase === 'won') drawOverlay(ctx, 'THE ACACIA IS CROSSED',
+    `Final score ${state.score} · gentle landings ${state.stats.gentleMoorings}`
     + (state.stats.bestDrop !== null ? ` · best drop ${state.stats.bestDrop} m` : '')
-    + ` · ballast spent ${state.stats.ballastUsed}. ENTER to fly again.`);
-  if (state.phase === 'lost') drawOverlay(ctx, 'DOWN IN THE ERG',
+    + ` · jump charges spent ${state.stats.ballastUsed}. ENTER to fly again.`);
+  if (state.phase === 'lost') drawOverlay(ctx, 'DOWN IN THE SAVANNA',
     `${state.events[0]} Score ${state.score}.`);
   if (paused) drawOverlay(ctx, 'PAUSED', 'P to resume · M mute · R restart');
 }
@@ -121,19 +121,19 @@ function drawTitle(ctx2) {
   ctx2.textAlign = 'center';
   ctx2.fillStyle = PALETTE.lampOn;
   ctx2.font = 'bold 74px Georgia, serif';
-  ctx2.fillText('BALLAST OVER THE ERG', VIEW.w / 2, 128);
+  ctx2.fillText('ROTOR OVER THE ACACIA', VIEW.w / 2, 128);
   ctx2.fillStyle = PALETTE.ink;
   ctx2.font = 'italic 26px Georgia, serif';
-  ctx2.fillText('An airship mooring run — heat is lift, altitude is steering', VIEW.w / 2, 170);
+  ctx2.fillText('A gyrocopter vet run — the rotor only lifts while air moves through it', VIEW.w / 2, 170);
   ctx2.font = '21px Georgia, serif';
   const lines = [
-    'W / ↑ burner — heat the envelope and climb      S / ↓ vent — cool and sink',
-    'A / D or ← → propeller      SPACE drop a water crate      B drop ballast (gone for good)',
+    'W / ↑ prerotator — spin the rotor up (burns fuel)   S / ↓ flare — bleed speed, sink',
+    'A / D or ← → propeller      SPACE drop a vet crate      B jump charge (stored rotor energy)',
     'Mouse hold burns; mouse position trims the prop.  P pause · M mute · R restart',
     '',
-    'Mission 1: moor at the Oasis Mast.  Mission 2: drop 2 crates on the caravan pad,',
-    'where the low wind blows west and the high road east.  Mission 3: outrun the haboob',
-    'on thin gas and moor at the Salt Pan.  The ring only takes a ship that arrives slow.',
+    'Mission 1: land through the Waterhole Strip gate.  Mission 2: drop 2 vet crates on the ranger pad,',
+    'where the low wind blows west and the high road east.  Mission 3: outrun the dust devil wall',
+    'on thin fuel and land at the Dry Pan Strip.  The gate only takes a gyro that arrives slow — but slow starves the rotor.',
   ];
   lines.forEach((line, i) => ctx2.fillText(line, VIEW.w / 2, 232 + i * 34));
   ctx2.fillStyle = PALETTE.lampOn;
