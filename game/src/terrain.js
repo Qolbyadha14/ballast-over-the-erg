@@ -3,10 +3,10 @@
 // collision, so what the pilot sees is exactly what the keel meets.
 
 export const MASTS = [
-  { id: 'home', name: 'Home Strip', x: 190, headAlt: 62 },
-  { id: 'oasis', name: 'Waterhole Strip', x: 1180, headAlt: 66 },
-  { id: 'far', name: 'Far Strip', x: 2680, headAlt: 72 },
-  { id: 'salt', name: 'Dry Pan Strip', x: 3380, headAlt: 60 },
+  { id: 'home', name: 'Launch Cliff', x: 190, headAlt: 62 },
+  { id: 'oasis', name: 'Lagoon Net', x: 1180, headAlt: 66 },
+  { id: 'far', name: 'Far Net', x: 2680, headAlt: 72 },
+  { id: 'salt', name: 'Saltflat Net', x: 3380, headAlt: 60 },
 ];
 
 export const OASES = [
