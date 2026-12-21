@@ -7,24 +7,24 @@ import { mastById, CARAVAN_PAD } from './terrain.js';
 
 export const MISSIONS = [
   {
-    name: 'Mission 1 — First Landing',
-    brief: 'Prerotator W, flare S, prop A/D. Land through the Waterhole Strip gate, slow and level.',
+    name: 'Mission 1 — First Glide',
+    brief: 'Dive S for speed, flare W to climb, carve A/D. Hit the Lagoon Net flared, not hot.',
     wind: [1.5, 2.5, 3.5, 4.5], gust: 0,
-    start: { x: 330, alt: 78 }, gas: 100, ballast: 6, crates: 0,
+    start: { x: 330, alt: 150 }, gas: 100, ballast: 6, crates: 0,
     targetMast: 'oasis', needCrates: 0,
   },
   {
-    name: 'Mission 2 — Medicine for the Rangers',
-    brief: 'Low air blows WEST, high air EAST. Drop 2 vet crates on the ranger pad (SPACE), then land at Far Strip.',
+    name: 'Mission 2 — Seed the Mangrove',
+    brief: 'Low air WEST, high air EAST. Drop 2 seed pods on the planting pad (SPACE), then take the Far Net.',
     wind: [-6.5, -2, 3.5, 7.5], gust: 0.8,
-    start: { x: 1290, alt: 92 }, gas: 92, ballast: 6, crates: 2,
+    start: { x: 1290, alt: 168 }, gas: 92, ballast: 6, crates: 2,
     targetMast: 'far', needCrates: 2,
   },
   {
-    name: 'Mission 3 — Dust Devil Wall',
-    brief: 'Gusting layers, thin gas. Ride the High Road east, sink late, land at Dry Pan Strip.',
+    name: 'Mission 3 — Storm Drain',
+    brief: 'Gusting layers, tired arms. Dive late, flare once, take the Saltflat Net.',
     wind: [-4, 2, 8, 12.5], gust: 4.6,
-    start: { x: 2790, alt: 118 }, gas: 56, ballast: 4, crates: 0,
+    start: { x: 2790, alt: 188 }, gas: 56, ballast: 4, crates: 0,
     targetMast: 'salt', needCrates: 0,
   },
 ];
@@ -47,7 +47,7 @@ export function startMission(state, index) {
   state.dropped = [];
   state.cratesLanded = 0;
   state.ship = {
-    x: m.start.x, alt: m.start.alt, vx: 2, vy: 0,
+    x: m.start.x, alt: m.start.alt, vx: 13, vy: -1,
     temp: 56, gas: m.gas, ballast: m.ballast, crates: m.crates,
     hull: state.ship ? state.ship.hull : 100,
     facing: 1, burnerOn: false, ventOn: false, grounded: false,
@@ -64,7 +64,7 @@ export function targetOf(state) {
   const m = MISSIONS[state.mission];
   if (m.needCrates > 0 && state.cratesLanded + state.crates.length < m.needCrates
       && state.ship.crates > 0) {
-    return { x: CARAVAN_PAD.x, alt: 8, label: 'RANGER PAD' };
+    return { x: CARAVAN_PAD.x, alt: 8, label: 'PLANTING PAD' };
   }
   const mast = mastById(m.targetMast);
   return { x: mast.x, alt: mast.headAlt, label: mast.name.toUpperCase() + ' RING' };
@@ -76,7 +76,7 @@ export function scoreMooring(state, gentleness) {
   pts += Math.round(state.ship.gas * 2);
   if (gentleness > 0.75) state.stats.gentleMoorings += 1;
   state.score += pts;
-  state.events = [`Landed at ${mastById(m.targetMast).name} — +${pts}`];
+  state.events = [`Caught by the net at ${mastById(m.targetMast).name} — +${pts}`];
   return pts;
 }
 
@@ -86,10 +86,10 @@ export function scoreCrate(state, distFromPad) {
   if (state.stats.bestDrop === null || distFromPad < state.stats.bestDrop) {
     state.stats.bestDrop = Math.round(distFromPad);
   }
-  const words = distFromPad < 10 ? 'BULLSEYE — the rangers cheer'
-    : distFromPad < 28 ? 'On the pad — water delivered'
-    : distFromPad < 55 ? 'In the rings — close enough to haul'
-    : 'Long haul over hot sand';
+  const words = distFromPad < 10 ? 'BULLSEYE — the planters cheer'
+    : distFromPad < 28 ? 'On the pad — seeds delivered'
+    : distFromPad < 55 ? 'In the rings — close enough to plant'
+    : 'Long haul through the swamp';
   state.events = [`${words} (+${pts})`];
   return pts;
 }
@@ -100,5 +100,5 @@ export function finishRun(state) {
     + Math.round(state.ship.gas * 3);
   state.score += bonus;
   state.phase = 'won';
-  state.events = [`All three sorties flown. Hull, jump charge and fuel bonus +${bonus}.`];
+  state.events = [`All three sorties flown. Suit, flare and stamina bonus +${bonus}.`];
 }
