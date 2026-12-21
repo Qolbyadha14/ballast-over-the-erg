@@ -1,165 +1,172 @@
-// Membrane Over the Mangrove — main loop. Fixed-step physics at 120 Hz,
-// chase camera, title / moored / won / lost overlays, and the
-// staged screenshot scenes the dossier is judged by.
-
-import { VIEW, PALETTE, clamp } from './config.js';
-import { createState, startMission, MISSIONS } from './missions.js';
-import { stepShip, advanceAfterMooring } from './physics.js';
-import { drawWorld, makeCamera } from './render-world.js';
-import { drawShip } from './render-ship.js';
-import { drawPanel, drawBanner } from './instruments.js';
+// Triplane Over the Terraces — game loop and screens.
+// Chase view over flooded rice terraces: fly the ring course,
+// mind fuel, crosswind and the stall, then land on the grass
+// strip. 9 rings, 1 strip, 100 litres — and the last ring is
+// always the one the wind is saving for you.
+import { W, H, PALETTE } from './config.js';
+import { MISSIONS } from './missions.js';
+import { newFlight, stepFlight, nextRing } from './physics.js';
 import { makeInput } from './input.js';
 import { makeAudio } from './audio.js';
-import { stageShot } from './shots.js';
+import { makeCamera, drawSky, drawTerrain, drawRings } from './render-world.js';
+import { drawTriplane } from './render-ship.js';
+import { drawInstruments } from './instruments.js';
+import { shotState } from './shots.js';
 
 const canvas = document.getElementById('game');
-canvas.width = VIEW.w;
-canvas.height = VIEW.h;
 const ctx = canvas.getContext('2d');
-
-const state = createState();
-startMission(state, 0);
-state.phase = 'title';
-state.ship.x = 880; state.ship.alt = 118; state.ship.vx = 15; state.ship.vy = -3;
-state.ship.temp = 64; state.ship.burnerOn = true;
-
-const shotName = new URLSearchParams(location.search).get('shot');
-const staged = Boolean(shotName);
-if (staged) stageShot(state, shotName);
-
 const input = makeInput(canvas);
 const audio = makeAudio();
+
+let missionIndex = 0;
+let mission = MISSIONS[0];
+let flight = newFlight(mission);
+let screen = 'title'; // title | play | done
 let paused = false;
-let mooredTimer = 0;
-let lastPhase = state.phase;
-let lastCrates = 0;
+let lastChime = '';
 
-function restart() {
-  const hull = 100;
-  state.score = state.phase === 'lost' ? state.score : 0;
-  state.stats = { ballastUsed: 0, bestDrop: null, gentleMoorings: 0 };
-  startMission(state, state.phase === 'lost' ? state.mission : 0);
-  state.ship.hull = hull;
+const shot = new URLSearchParams(location.search).get('shot');
+if (shot) {
+  const s = shotState(shot);
+  mission = s.mission;
+  flight = s.flight;
+  screen = s.screen;
 }
 
-function frame(nowMs) {
+function startMission(i) {
+  missionIndex = i;
+  mission = MISSIONS[i];
+  flight = newFlight(mission);
+  screen = 'play';
+  paused = false;
+  audio.start();
+}
+
+addEventListener('keydown', (e) => {
+  if (screen === 'title' && ['Digit1', 'Digit2', 'Digit3'].includes(e.code)) {
+    startMission(Number(e.code.slice(-1)) - 1);
+  } else if (screen === 'title' && (e.code === 'Enter' || e.code === 'Space')) {
+    startMission(0);
+  } else if (e.code === 'KeyP' && screen === 'play') {
+    paused = !paused;
+  } else if (e.code === 'KeyM') {
+    audio.toggleMute();
+  } else if (e.code === 'KeyR' && screen !== 'title') {
+    startMission(missionIndex);
+  } else if (e.code === 'Enter' && screen === 'done' && flight.state === 'landed' && missionIndex < 2) {
+    startMission(missionIndex + 1);
+  } else if (e.code === 'Escape') {
+    screen = 'title';
+  }
+});
+canvas.addEventListener('mousedown', () => {
+  audio.start();
+  if (screen === 'title') startMission(0);
+});
+
+function drawTitle() {
+  drawSky(ctx, flight);
+  const cam = makeCamera(flight);
+  drawTerrain(ctx, flight, cam);
+  drawRings(ctx, flight, cam, nextRing(flight));
+  drawTriplane(ctx, flight);
+  ctx.fillStyle = 'rgba(18,28,38,0.55)';
+  ctx.fillRect(0, 0, W, H);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#ffd98a';
+  ctx.font = '800 26px system-ui, sans-serif';
+  ctx.fillText('DAWN PATROL OVER THE FLOODED TERRACES', W / 2, 118);
+  ctx.fillStyle = '#fff8e7';
+  ctx.font = '900 84px Georgia, serif';
+  ctx.fillText('TRIPLANE', W / 2, 205);
+  ctx.font = '900 54px Georgia, serif';
+  ctx.fillText('OVER THE TERRACES', W / 2, 268);
+  ctx.font = '600 24px system-ui, sans-serif';
+  ctx.fillStyle = '#ffe9b0';
+  ctx.fillText('9 rings · 1 grass strip · 100 litres — land it or walk home', W / 2, 318);
+  MISSIONS.forEach((m, i) => {
+    const y = 372 + i * 74;
+    ctx.fillStyle = 'rgba(20,30,40,0.82)';
+    ctx.beginPath(); ctx.roundRect(W / 2 - 360, y - 34, 720, 62, 14); ctx.fill();
+    ctx.strokeStyle = PALETTE.brass; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = '#fff8e7';
+    ctx.font = '800 25px system-ui, sans-serif';
+    ctx.fillText(`${i + 1} — ${m.name}`, W / 2, y);
+    ctx.font = '500 18px system-ui, sans-serif';
+    ctx.fillStyle = '#cfe3f2';
+    ctx.fillText(m.brief, W / 2, y + 24);
+  });
+  ctx.fillStyle = '#fff8e7';
+  ctx.font = '700 21px system-ui, sans-serif';
+  ctx.fillText('Press 1–3 or click to fly · A/D bank · W/S pitch · Shift/Ctrl throttle · mouse steers held', W / 2, 632);
+  ctx.font = '500 18px system-ui, sans-serif';
+  ctx.fillStyle = '#cfe3f2';
+  ctx.fillText('Stall below 68 km/h. Crosswind drifts you off the rings. The strip only forgives a gentle, aligned arrival.', W / 2, 664);
+}
+
+function drawDone() {
+  ctx.fillStyle = 'rgba(18,28,38,0.62)';
+  ctx.fillRect(0, 0, W, H);
+  ctx.textAlign = 'center';
+  const won = flight.state === 'landed';
+  ctx.fillStyle = won ? '#39d98a' : '#ff5d3a';
+  ctx.font = '900 72px Georgia, serif';
+  ctx.fillText(won ? 'DOWN IN ONE PIECE' : 'THE TERRACES WIN', W / 2, 240);
+  ctx.fillStyle = '#fff8e7';
+  ctx.font = '600 26px system-ui, sans-serif';
+  ctx.fillText(flight.message, W / 2, 300);
+  ctx.font = '800 40px system-ui, sans-serif';
+  ctx.fillStyle = '#ffd98a';
+  ctx.fillText(`SCORE ${flight.score}`, W / 2, 372);
+  ctx.font = '600 23px system-ui, sans-serif';
+  ctx.fillStyle = '#cfe3f2';
+  ctx.fillText(`Rings ${flight.ringsHit}/${flight.rings.length} · fuel left ${Math.round(flight.fuel)} L · time ${flight.t.toFixed(0)} s`, W / 2, 420);
+  ctx.fillStyle = '#fff8e7';
+  ctx.font = '700 22px system-ui, sans-serif';
+  ctx.fillText(won && missionIndex < 2 ? 'Enter — next sortie · R — fly it again · Esc — menu' : 'R — fly it again · Esc — menu', W / 2, 492);
+}
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  if (screen === 'play' && !paused && !shot) {
+    // Fixed-substep physics: stable at any refresh rate.
+    let remaining = dt;
+    const controls = input.read();
+    while (remaining > 0) {
+      const h = Math.min(1 / 120, remaining);
+      stepFlight(flight, mission, controls, h);
+      remaining -= h;
+    }
+    audio.engine(flight.throttle, flight.speed);
+    if (flight.message && flight.message !== lastChime) {
+      lastChime = flight.message;
+      if (flight.message.includes('RING') || flight.message.includes('CENTRE')) audio.chime(920);
+      if (flight.state === 'landed') audio.chime(660, 0.4);
+      if (flight.state === 'crashed') audio.chime(160, 0.5);
+    }
+    if (flight.state !== 'flying') screen = 'done';
+  }
+  if (screen === 'title') {
+    drawTitle();
+  } else {
+    drawSky(ctx, flight);
+    const cam = makeCamera(flight);
+    drawTerrain(ctx, flight, cam);
+    drawRings(ctx, flight, cam, nextRing(flight));
+    drawTriplane(ctx, flight);
+    drawInstruments(ctx, flight, mission);
+    if (paused) {
+      ctx.fillStyle = 'rgba(18,28,38,0.55)';
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = '#fff8e7';
+      ctx.font = '900 64px Georgia, serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('PAUSED', W / 2, H / 2);
+    }
+    if (screen === 'done') drawDone();
+  }
   requestAnimationFrame(frame);
-  const dt = Math.min(0.05, frame.last ? (nowMs - frame.last) / 1000 : 0.016);
-  frame.last = nowMs;
-
-  if (!staged) {
-    if (input.take('restart')) restart();
-    if (input.take('pause')) paused = !paused;
-    if (input.take('mute')) audio.toggleMute();
-    const startPressed = input.take('start');
-    if (state.phase === 'title' && (startPressed || input.poll().burner)) {
-      audio.start();
-      state.score = 0;
-      startMission(state, 0);
-    } else if ((state.phase === 'won' || state.phase === 'lost') && startPressed) {
-      restart();
-    }
-    if (!paused && state.phase === 'flying') {
-      const polled = input.poll();
-      if (polled.burner || polled.thrust !== 0) audio.start();
-      if (polled.dropCrate && state.ship.crates > 0) audio.crateAway();
-      if (polled.dropBallast && state.ship.ballast > 0) audio.ballastAway();
-      const steps = Math.max(1, Math.round(dt / (1 / 120)));
-      const sub = dt / steps;
-      for (let i = 0; i < steps; i += 1) {
-        stepShip(state, i === 0 ? polled
-          : { ...polled, dropBallast: false, dropCrate: false }, sub);
-        if (state.phase !== 'flying') break;
-      }
-      if (state.cratesLanded > lastCrates) audio.crateAway();
-      lastCrates = state.cratesLanded;
-    }
-    if (state.phase === 'moored') {
-      mooredTimer += dt;
-      if (mooredTimer > 2.8) { mooredTimer = 0; advanceAfterMooring(state); }
-    }
-    if (state.phase !== lastPhase) {
-      if (state.phase === 'moored' || state.phase === 'won') audio.moored();
-      if (state.phase === 'lost') audio.scrape();
-      lastPhase = state.phase;
-    }
-    if (state.bannerT > 0) state.bannerT -= dt;
-    if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 1.8);
-    audio.update(state);
-  }
-
-  render();
 }
-
-function render() {
-  const cam = makeCamera(state);
-  ctx.save();
-  if (state.shake > 0) {
-    const a = state.shake * 7;
-    ctx.translate(Math.sin(state.time * 71) * a, Math.cos(state.time * 83) * a * 0.6);
-  }
-  drawWorld(ctx, state, cam);
-  drawShip(ctx, state, cam);
-  ctx.restore();
-  drawPanel(ctx, state);
-  if (state.phase !== 'title') drawBanner(ctx, state);
-  if (state.phase === 'title') drawTitle(ctx);
-  if (state.phase === 'moored') drawOverlay(ctx, 'LANDED',
-    `${state.events[0]}  Next sortie launching…`);
-  if (state.phase === 'won') drawOverlay(ctx, 'THE MANGROVE IS SEEDED',
-    `Final score ${state.score} · gentle net catches ${state.stats.gentleMoorings}`
-    + (state.stats.bestDrop !== null ? ` · best drop ${state.stats.bestDrop} m` : '')
-    + ` · thermal flares spent ${state.stats.ballastUsed}. ENTER to fly again.`);
-  if (state.phase === 'lost') drawOverlay(ctx, 'DOWN IN THE SWAMP',
-    `${state.events[0]} Score ${state.score}.`);
-  if (paused) drawOverlay(ctx, 'PAUSED', 'P to resume · M mute · R restart');
-}
-
-function drawTitle(ctx2) {
-  ctx2.fillStyle = 'rgba(23,48,58,0.42)';
-  ctx2.fillRect(0, 0, VIEW.w, VIEW.h - VIEW.panelH);
-  ctx2.textAlign = 'center';
-  ctx2.fillStyle = PALETTE.lampOn;
-  ctx2.font = 'bold 74px Georgia, serif';
-  ctx2.fillText('MEMBRANE OVER THE MANGROVE', VIEW.w / 2, 128);
-  ctx2.fillStyle = PALETTE.ink;
-  ctx2.font = 'italic 26px Georgia, serif';
-  ctx2.fillText('A wingsuit seed run — altitude is fuel, speed is lift', VIEW.w / 2, 170);
-  ctx2.font = '21px Georgia, serif';
-  const lines = [
-    'W / ↑ flare — trade speed for height (burns stamina)   S / ↓ dive — trade height for speed',
-    'A / D or ← → carve      SPACE drop a seed pod      B thermal flare (one free climb)',
-    'Mouse hold flares; mouse position carves.  P pause · M mute · R restart',
-    '',
-    'Mission 1: take the Lagoon Net.  Mission 2: drop 2 seed pods on the planting pad,',
-    'where the low wind blows west and the high road east.  Mission 3: ride the storm drain',
-    'on tired arms and take the Saltflat Net.  The net only takes a pilot who arrives flared — but flaring stalls the wing.',
-  ];
-  lines.forEach((line, i) => ctx2.fillText(line, VIEW.w / 2, 232 + i * 34));
-  ctx2.fillStyle = PALETTE.lampOn;
-  ctx2.font = 'bold 30px Georgia, serif';
-  ctx2.fillText('PRESS ENTER OR CLICK TO JUMP', VIEW.w / 2, 530);
-}
-
-function drawOverlay(ctx2, title, body) {
-  ctx2.fillStyle = 'rgba(23,48,58,0.62)';
-  ctx2.fillRect(0, 0, VIEW.w, VIEW.h - VIEW.panelH);
-  ctx2.textAlign = 'center';
-  ctx2.fillStyle = PALETTE.lampOn;
-  ctx2.font = 'bold 58px Georgia, serif';
-  ctx2.fillText(title, VIEW.w / 2, 250);
-  ctx2.fillStyle = PALETTE.ink;
-  ctx2.font = '22px Georgia, serif';
-  // Wrap by hand at ~78 chars so nothing clips the frame.
-  const words = body.split(' ');
-  const lines = [];
-  let line = '';
-  for (const w of words) {
-    if ((line + ' ' + w).trim().length > 78) { lines.push(line.trim()); line = w; }
-    else line += ' ' + w;
-  }
-  if (line.trim()) lines.push(line.trim());
-  lines.forEach((l, i) => ctx2.fillText(l, VIEW.w / 2, 306 + i * 32));
-}
-
 requestAnimationFrame(frame);
