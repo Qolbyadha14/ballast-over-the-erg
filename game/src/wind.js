@@ -5,7 +5,7 @@
 
 export const BANDS = [
   { name: 'SURFACE', lo: 0, hi: 48 },
-  { name: 'ACACIA', lo: 48, hi: 96 },
+  { name: 'CANOPY', lo: 48, hi: 96 },
   { name: 'EAGLE', lo: 96, hi: 150 },
   { name: 'HIGH ROAD', lo: 150, hi: 400 },
 ];
@@ -45,5 +45,5 @@ export function windWords(w) {
   if (a < 4) return `light ${dir}`;
   if (a < 8) return `fresh ${dir}`;
   if (a < 12) return `strong ${dir}`;
-  return `HABOOB ${dir}`;
+  return `STORM ${dir}`;
 }
