@@ -1,104 +1,32 @@
-// Three sorties over the erg, each asking a different question of
-// the same ship: moor gently, drop water where the caravan waits
-// (the wind owns the crate once it leaves the gondola), then run
-// the haboob edge home on fumes.
-
-import { mastById, CARAVAN_PAD } from './terrain.js';
+// Three sorties over the same terraced valley. Each is a ring
+// course flown north, ending in a landing on the grass strip.
+// Rings sit 55-120 m up: low enough that the terraces fill the
+// frame, high enough to dive through for speed.
+function ring(x, y, z) { return { x, y, z, passed: false, missed: false }; }
 
 export const MISSIONS = [
   {
-    name: 'Mission 1 — First Glide',
-    brief: 'Dive S for speed, flare W to climb, carve A/D. Hit the Lagoon Net flared, not hot.',
-    wind: [1.5, 2.5, 3.5, 4.5], gust: 0,
-    start: { x: 330, alt: 150 }, gas: 100, ballast: 6, crates: 0,
-    targetMast: 'oasis', needCrates: 0,
+    name: 'First Light Circuit',
+    brief: '5 rings over the flooded terraces, then land on the strip.',
+    wind: 1.5, thermal: 0.6, fuel: 100,
+    rings: [ring(0, 78, 420), ring(-70, 92, 760), ring(60, 70, 1100),
+            ring(-40, 105, 1500), ring(0, 82, 1950)],
   },
   {
-    name: 'Mission 2 — Seed the Mangrove',
-    brief: 'Low air WEST, high air EAST. Drop 2 seed pods on the planting pad (SPACE), then take the Far Net.',
-    wind: [-6.5, -2, 3.5, 7.5], gust: 0.8,
-    start: { x: 1290, alt: 168 }, gas: 92, ballast: 6, crates: 2,
-    targetMast: 'far', needCrates: 2,
+    name: 'Crosswind Harvest',
+    brief: '7 rings, a real crosswind, two low gates between the huts.',
+    wind: 5.5, thermal: 1.0, fuel: 92,
+    rings: [ring(40, 70, 380), ring(-80, 92, 700), ring(70, 68, 1020),
+            ring(-50, 104, 1340), ring(85, 78, 1660), ring(-65, 88, 1940),
+            ring(0, 72, 2180)],
   },
   {
-    name: 'Mission 3 — Storm Drain',
-    brief: 'Gusting layers, tired arms. Dive late, flare once, take the Saltflat Net.',
-    wind: [-4, 2, 8, 12.5], gust: 4.6,
-    start: { x: 2790, alt: 188 }, gas: 56, ballast: 4, crates: 0,
-    targetMast: 'salt', needCrates: 0,
+    name: 'Nine Rings, One Strip',
+    brief: '9 rings, gusting valley wind, 84 litres. Land it or walk.',
+    wind: -5.5, thermal: 1.6, fuel: 84,
+    rings: [ring(-45, 84, 340), ring(65, 66, 620), ring(-95, 98, 900),
+            ring(50, 114, 1180), ring(-65, 74, 1460), ring(95, 92, 1720),
+            ring(-85, 80, 1960), ring(40, 104, 2180), ring(0, 76, 2360)],
   },
 ];
-
-export function createState() {
-  return {
-    phase: 'title', // title | flying | moored | won | lost
-    mission: 0, score: 0, time: 0, missionTime: 0,
-    ship: null, crates: [], dropped: [], events: [],
-    cratesLanded: 0, shake: 0, banner: '', bannerT: 0,
-    stats: { ballastUsed: 0, bestDrop: null, gentleMoorings: 0 },
-  };
-}
-
-export function startMission(state, index) {
-  const m = MISSIONS[index];
-  state.mission = index;
-  state.missionTime = 0;
-  state.crates = [];
-  state.dropped = [];
-  state.cratesLanded = 0;
-  state.ship = {
-    x: m.start.x, alt: m.start.alt, vx: 13, vy: -1,
-    temp: 56, gas: m.gas, ballast: m.ballast, crates: m.crates,
-    hull: state.ship ? state.ship.hull : 100,
-    facing: 1, burnerOn: false, ventOn: false, grounded: false,
-    heading: 90,
-  };
-  state.phase = 'flying';
-  state.banner = m.name;
-  state.bannerT = 3.2;
-  state.events = [m.brief];
-  return state;
-}
-
-export function targetOf(state) {
-  const m = MISSIONS[state.mission];
-  if (m.needCrates > 0 && state.cratesLanded + state.crates.length < m.needCrates
-      && state.ship.crates > 0) {
-    return { x: CARAVAN_PAD.x, alt: 8, label: 'PLANTING PAD' };
-  }
-  const mast = mastById(m.targetMast);
-  return { x: mast.x, alt: mast.headAlt, label: mast.name.toUpperCase() + ' RING' };
-}
-
-export function scoreMooring(state, gentleness) {
-  const m = MISSIONS[state.mission];
-  let pts = 800 + Math.round(300 * gentleness);
-  pts += Math.round(state.ship.gas * 2);
-  if (gentleness > 0.75) state.stats.gentleMoorings += 1;
-  state.score += pts;
-  state.events = [`Caught by the net at ${mastById(m.targetMast).name} — +${pts}`];
-  return pts;
-}
-
-export function scoreCrate(state, distFromPad) {
-  const pts = Math.max(40, Math.round(520 - distFromPad * 7));
-  state.score += pts;
-  if (state.stats.bestDrop === null || distFromPad < state.stats.bestDrop) {
-    state.stats.bestDrop = Math.round(distFromPad);
-  }
-  const words = distFromPad < 10 ? 'BULLSEYE — the planters cheer'
-    : distFromPad < 28 ? 'On the pad — seeds delivered'
-    : distFromPad < 55 ? 'In the rings — close enough to plant'
-    : 'Long haul through the swamp';
-  state.events = [`${words} (+${pts})`];
-  return pts;
-}
-
-export function finishRun(state) {
-  const bonus = Math.round(state.ship.hull * 4)
-    + state.ship.ballast * 60
-    + Math.round(state.ship.gas * 3);
-  state.score += bonus;
-  state.phase = 'won';
-  state.events = [`All three sorties flown. Suit, flare and stamina bonus +${bonus}.`];
-}
+export const START = { x: 0, y: 95, z: 0, heading: 0, speed: 38 };
