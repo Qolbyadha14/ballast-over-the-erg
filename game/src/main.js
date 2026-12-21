@@ -1,4 +1,4 @@
-// Rotor Over the Acacia — main loop. Fixed-step physics at 120 Hz,
+// Membrane Over the Mangrove — main loop. Fixed-step physics at 120 Hz,
 // chase camera, title / moored / won / lost overlays, and the
 // staged screenshot scenes the dossier is judged by.
 
@@ -20,7 +20,7 @@ const ctx = canvas.getContext('2d');
 const state = createState();
 startMission(state, 0);
 state.phase = 'title';
-state.ship.x = 880; state.ship.alt = 96; state.ship.vx = 6;
+state.ship.x = 880; state.ship.alt = 118; state.ship.vx = 15; state.ship.vy = -3;
 state.ship.temp = 64; state.ship.burnerOn = true;
 
 const shotName = new URLSearchParams(location.search).get('shot');
@@ -106,11 +106,11 @@ function render() {
   if (state.phase === 'title') drawTitle(ctx);
   if (state.phase === 'moored') drawOverlay(ctx, 'LANDED',
     `${state.events[0]}  Next sortie launching…`);
-  if (state.phase === 'won') drawOverlay(ctx, 'THE ACACIA IS CROSSED',
-    `Final score ${state.score} · gentle landings ${state.stats.gentleMoorings}`
+  if (state.phase === 'won') drawOverlay(ctx, 'THE MANGROVE IS SEEDED',
+    `Final score ${state.score} · gentle net catches ${state.stats.gentleMoorings}`
     + (state.stats.bestDrop !== null ? ` · best drop ${state.stats.bestDrop} m` : '')
-    + ` · jump charges spent ${state.stats.ballastUsed}. ENTER to fly again.`);
-  if (state.phase === 'lost') drawOverlay(ctx, 'DOWN IN THE SAVANNA',
+    + ` · thermal flares spent ${state.stats.ballastUsed}. ENTER to fly again.`);
+  if (state.phase === 'lost') drawOverlay(ctx, 'DOWN IN THE SWAMP',
     `${state.events[0]} Score ${state.score}.`);
   if (paused) drawOverlay(ctx, 'PAUSED', 'P to resume · M mute · R restart');
 }
@@ -121,24 +121,24 @@ function drawTitle(ctx2) {
   ctx2.textAlign = 'center';
   ctx2.fillStyle = PALETTE.lampOn;
   ctx2.font = 'bold 74px Georgia, serif';
-  ctx2.fillText('ROTOR OVER THE ACACIA', VIEW.w / 2, 128);
+  ctx2.fillText('MEMBRANE OVER THE MANGROVE', VIEW.w / 2, 128);
   ctx2.fillStyle = PALETTE.ink;
   ctx2.font = 'italic 26px Georgia, serif';
-  ctx2.fillText('A gyrocopter vet run — the rotor only lifts while air moves through it', VIEW.w / 2, 170);
+  ctx2.fillText('A wingsuit seed run — altitude is fuel, speed is lift', VIEW.w / 2, 170);
   ctx2.font = '21px Georgia, serif';
   const lines = [
-    'W / ↑ prerotator — spin the rotor up (burns fuel)   S / ↓ flare — bleed speed, sink',
-    'A / D or ← → propeller      SPACE drop a vet crate      B jump charge (stored rotor energy)',
-    'Mouse hold burns; mouse position trims the prop.  P pause · M mute · R restart',
+    'W / ↑ flare — trade speed for height (burns stamina)   S / ↓ dive — trade height for speed',
+    'A / D or ← → carve      SPACE drop a seed pod      B thermal flare (one free climb)',
+    'Mouse hold flares; mouse position carves.  P pause · M mute · R restart',
     '',
-    'Mission 1: land through the Waterhole Strip gate.  Mission 2: drop 2 vet crates on the ranger pad,',
-    'where the low wind blows west and the high road east.  Mission 3: outrun the dust devil wall',
-    'on thin fuel and land at the Dry Pan Strip.  The gate only takes a gyro that arrives slow — but slow starves the rotor.',
+    'Mission 1: take the Lagoon Net.  Mission 2: drop 2 seed pods on the planting pad,',
+    'where the low wind blows west and the high road east.  Mission 3: ride the storm drain',
+    'on tired arms and take the Saltflat Net.  The net only takes a pilot who arrives flared — but flaring stalls the wing.',
   ];
   lines.forEach((line, i) => ctx2.fillText(line, VIEW.w / 2, 232 + i * 34));
   ctx2.fillStyle = PALETTE.lampOn;
   ctx2.font = 'bold 30px Georgia, serif';
-  ctx2.fillText('PRESS ENTER OR CLICK TO CAST OFF', VIEW.w / 2, 530);
+  ctx2.fillText('PRESS ENTER OR CLICK TO JUMP', VIEW.w / 2, 530);
 }
 
 function drawOverlay(ctx2, title, body) {
