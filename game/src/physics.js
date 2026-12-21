@@ -1,178 +1,117 @@
-// Wingsuit physics: altitude is fuel, speed is lift. Dive (S)
-// trades height for speed, flare (W) trades speed back for
-// height and burns stamina, carve (A/D) rolls the membrane.
-// Too slow and the wing stalls — sink rate explodes. The capture
-// net takes a pilot who arrives flared, not one who arrives hot.
-// Fixed-step, deterministic, no clock, no dice.
-
-import { SHIP, WORLD, clamp } from './config.js';
+// Flight model: throttle, bank-to-turn, pitch trades speed for
+// height, stall below 19 m/s, crosswind drift, fuel burn, ring
+// capture, terrain collision and a judged landing on the strip.
+// Pure step function — the test harness flies it headlessly.
+import { clamp, deg2rad, wrapHeading, headingDelta, STALL_SPEED, MAX_SPEED, RING_RADIUS } from './config.js';
+import { terrainHeight, onStrip, STRIP } from './terrain.js';
 import { windAt } from './wind.js';
-import { groundHeight, mastById, CARAVAN_PAD } from './terrain.js';
-import { MISSIONS, scoreMooring, scoreCrate, finishRun, startMission } from './missions.js';
+import { START } from './missions.js';
 
-export function stepShip(state, input, dt) {
-  const s = state.ship;
-  const m = MISSIONS[state.mission];
-  state.time += dt;
-  state.missionTime += dt;
-  const wind = windAt(m, s.alt, state.time);
-  s.windNow = wind;
-
-  // --- membrane: temp carries airspeed energy x4 internally.
-  // W = flare (needs stamina), S = dive.
-  s.burnerOn = Boolean(input.burner && s.gas > 0);
-  s.ventOn = Boolean(input.vent);
-  if (s.burnerOn) s.gas = Math.max(0, s.gas - 5.5 * dt);
-  else s.gas = Math.min(100, s.gas + 1.6 * dt); // arms recover
-  const speed0 = Math.hypot(s.vx, s.vy);
-  s.temp = clamp(speed0 * 4, 8, 118);
-
-  // --- ballast: one-way lift ---
-  if (input.dropBallast && s.ballast > 0) {
-    s.ballast -= 1;
-    state.stats.ballastUsed += 1;
-    s.vy += SHIP.ballastKick + 1.4;
-    state.events = [`Thermal flare popped — ${s.ballast} flares left`];
-    state.dropped.push({ x: s.x, alt: s.alt - SHIP.gondolaDrop, vx: s.vx, vy: -1, kind: 'ballast' });
-  }
-
-  // --- crate: once dropped, the wind flies it ---
-  if (input.dropCrate && s.crates > 0) {
-    s.crates -= 1;
-    state.crates.push({ x: s.x, alt: s.alt - SHIP.gondolaDrop - 1, vx: s.vx, vy: s.vy - 0.5, landed: false });
-    state.events = ['Seed pod away — watch the low wind take it'];
-  }
-
-  // --- glide: sink rate is set by airspeed. Fast wing, shallow
-  // sink; slow wing stalls and drops. Dive steepens and
-  // accelerates; flare converts speed into a climb, briefly.
-  const airspeed = Math.abs(s.vx);
-  const sink = clamp(6.8 - airspeed * 0.44, 0.4, 6.8);
-  let targetVy = -sink;
-  if (s.ventOn) targetVy = -sink - 7.5;              // dive
-  if (s.burnerOn) targetVy = clamp(airspeed * 0.38 - 2.0, -6, 6.5); // flare
-  s.vy += (targetVy - s.vy) * Math.min(1, 1.5 * dt);
-  s.vy = clamp(s.vy, -16, 9);
-
-  // --- horizontal: carve, energy exchange, wind grip ---
-  const dir = s.vx >= 0 ? 1 : -1;
-  if (s.ventOn) s.vx += dir * 6.5 * dt;              // height -> speed
-  if (s.burnerOn) s.vx -= dir * Math.min(airspeed, 4.2) * dt; // speed -> height
-  s.vx += input.thrust * 3.6 * dt;                   // carve
-  s.vx += (dir * 13.5 - s.vx) * 0.10 * dt;          // membrane cruise pull
-  s.vx += (wind - s.vx) * 0.10 * dt;
-  s.vx = clamp(s.vx, -SHIP.maxSpeed, SHIP.maxSpeed);
-  if (Math.abs(input.thrust) > 0.05) s.facing = input.thrust > 0 ? 1 : -1;
-  else if (Math.abs(s.vx) > 1.2) s.facing = s.vx > 0 ? 1 : -1;
-
-  s.x += s.vx * dt;
-  s.alt += s.vy * dt;
-  s.x = clamp(s.x, WORLD.minX, WORLD.maxX);
-  if (s.alt > WORLD.ceiling) { s.alt = WORLD.ceiling; s.vy = Math.min(s.vy, 0); }
-
-  // Heading for the compass tape: east 090, west 270, eased between.
-  const targetHeading = s.vx >= 0 ? 90 : 270;
-  let dh = targetHeading - s.heading;
-  if (dh > 180) dh -= 360; if (dh < -180) dh += 360;
-  s.heading = (s.heading + dh * Math.min(1, dt * 1.6) + 360) % 360;
-
-  // --- ground: the keel meets the erg ---
-  const keel = s.alt - SHIP.gondolaDrop;
-  const ground = groundHeight(s.x);
-  s.grounded = false;
-  if (keel <= ground) {
-    const impact = Math.abs(s.vy) + Math.abs(s.vx) * 0.35;
-    s.alt = ground + SHIP.gondolaDrop;
-    if (s.vy < -3.6 || Math.abs(s.vx) > 15) {
-      const dmg = Math.round((impact - 2) * 6);
-      if (dmg > 0) {
-        s.hull -= dmg;
-        state.shake = Math.min(1, dmg / 22);
-        state.events = [`Membrane scraped the mangrove — hull ${Math.max(0, s.hull)}%`];
-      }
-    }
-    s.vy = Math.max(0, s.vy);
-    s.vx *= Math.max(0, 1 - 2.2 * dt);
-    s.grounded = true;
-    if (Math.abs(s.vx) < 3.2 && s.ballast === 0) {
-      state.phase = 'lost';
-      state.events = ['Down in the swamp — no stamina, no flare left. Press R.'];
-    }
-  }
-  if (s.hull <= 0) {
-    s.hull = 0;
-    state.phase = 'lost';
-    state.events = ['The membrane is torn beyond flying. Press R to refly.'];
-  }
-
-  stepCrates(state, dt);
-  stepDropped(state, dt);
-  checkMooring(state);
-  return state;
+export function newFlight(mission) {
+  return {
+    x: START.x, y: START.y, z: START.z, heading: START.heading,
+    speed: START.speed, bank: 0, pitch: 0, vy: 0,
+    throttle: 0.62, fuel: mission.fuel, hull: 100,
+    t: 0, score: 0, ringsHit: 0, state: 'flying', // flying|landed|crashed
+    message: '', messageT: 0, stall: false, wind: { cross: 0, lift: 0 },
+    rings: mission.rings.map((r) => ({ ...r })),
+  };
 }
 
-function stepCrates(state, dt) {
-  const m = MISSIONS[state.mission];
-  for (const c of state.crates) {
-    if (c.landed) continue;
-    const wind = windAt(m, c.alt, state.time);
-    c.vy -= 7.5 * dt;                       // parachute, not free fall
-    c.vy = Math.max(c.vy, -6.5);
-    c.vx += (wind - c.vx) * 0.5 * dt;
-    c.x += c.vx * dt;
-    c.alt += c.vy * dt;
-    const ground = groundHeight(c.x);
-    if (c.alt <= ground + 1) {
-      c.alt = ground + 1;
-      c.landed = true;
-      state.cratesLanded += 1;
-      scoreCrate(state, Math.abs(c.x - CARAVAN_PAD.x));
-    }
-  }
+export function nextRing(f) {
+  return f.rings.find((r) => !r.passed && !r.missed) || null;
 }
 
-function stepDropped(state, dt) {
-  for (const d of state.dropped) {
-    d.vy -= 12 * dt;
-    d.x += d.vx * dt;
-    d.alt += d.vy * dt;
-    const ground = groundHeight(d.x);
-    if (d.alt < ground) { d.alt = ground; d.vy = 0; d.vx = 0; }
-  }
-  // Landed ballast stays visible on the sand as a spent-lift marker.
-  if (state.dropped.length > 24) state.dropped.splice(0, state.dropped.length - 24);
-}
+// input: {bank:-1..1, pitch:-1..1, throttleDelta:-1..1}
+export function stepFlight(f, mission, input, dt) {
+  if (f.state !== 'flying') return f;
+  f.t += dt;
+  f.wind = windAt(f.t, mission);
+  f.throttle = clamp(f.throttle + input.throttleDelta * dt * 0.55, 0, 1);
+  if (f.fuel <= 0) f.throttle = 0;
+  f.fuel = Math.max(0, f.fuel - dt * (0.18 + f.throttle * 0.78));
 
-function checkMooring(state) {
-  if (state.phase !== 'flying') return;
-  const s = state.ship;
-  const m = MISSIONS[state.mission];
-  const mast = mastById(m.targetMast);
-  const dx = s.x - mast.x;
-  const dy = (s.alt - 4) - mast.headAlt; // nose ring rides below centre
-  const dist = Math.hypot(dx, dy);
-  s.moorDist = dist;
-  const cratesDone = state.cratesLanded >= m.needCrates;
-  if (dist < SHIP.moorRadius && Math.abs(s.vx) < SHIP.moorMaxVx
-      && Math.abs(s.vy) < SHIP.moorMaxVy && cratesDone) {
-    const gentleness = clamp(1 - (Math.abs(s.vx) / SHIP.moorMaxVx
-      + Math.abs(s.vy) / SHIP.moorMaxVy) / 2, 0, 1);
-    scoreMooring(state, gentleness);
-    if (state.mission >= MISSIONS.length - 1) {
-      finishRun(state);
+  const bankTarget = input.bank * 52; // degrees
+  f.bank += clamp(bankTarget - f.bank, -140 * dt, 140 * dt);
+  const pitchTarget = input.pitch * 20;
+  f.pitch += clamp(pitchTarget - f.pitch, -60 * dt, 60 * dt);
+
+  // Coordinated turn: bank angle sets turn rate, speed dilutes it.
+  const turnRate = (Math.tan(deg2rad(f.bank)) * 9.8) / Math.max(14, f.speed);
+  f.heading = wrapHeading(f.heading + (turnRate * 180 / Math.PI) * dt);
+
+  // Energy: engine pushes, drag and climb bleed, dive pays back.
+  const thrust = f.throttle * 13.5;
+  const drag = 0.0042 * f.speed * f.speed + Math.abs(f.bank) * 0.012;
+  const climbCost = Math.sin(deg2rad(f.pitch)) * 9.8;
+  f.speed = clamp(f.speed + (thrust - drag - climbCost) * dt, 6, MAX_SPEED);
+
+  f.stall = f.speed < STALL_SPEED;
+  const liftVy = Math.sin(deg2rad(f.pitch)) * f.speed * 0.82;
+  const sink = f.stall ? (STALL_SPEED - f.speed) * 1.15 + 3.5 : 1.1;
+  f.vy = liftVy - sink + f.wind.lift;
+  if (f.stall) f.pitch = Math.max(-22, f.pitch - 26 * dt); // nose drops
+
+  const hr = deg2rad(f.heading);
+  const vx = Math.sin(hr) * f.speed + f.wind.cross;
+  const vz = Math.cos(hr) * f.speed;
+  const prevZ = f.z, prevX = f.x, prevY = f.y;
+  f.x += vx * dt;
+  f.z += vz * dt;
+  f.y += f.vy * dt;
+  f.y = Math.min(f.y, 320);
+
+  // Ring capture: crossing the ring plane within its radius.
+  const ring = nextRing(f);
+  if (ring && prevZ < ring.z && f.z >= ring.z) {
+    const t = (ring.z - prevZ) / Math.max(0.001, f.z - prevZ);
+    const cx = prevX + (f.x - prevX) * t;
+    const cy = prevY + (f.y - prevY) * t;
+    const dist = Math.hypot(cx - ring.x, cy - ring.y);
+    if (dist <= RING_RADIUS) {
+      ring.passed = true;
+      f.ringsHit += 1;
+      const centreBonus = Math.round(120 * (1 - dist / RING_RADIUS));
+      f.score += 300 + centreBonus;
+      f.message = dist < 5 ? `DEAD CENTRE +${300 + centreBonus}` : `RING ${f.ringsHit} +${300 + centreBonus}`;
     } else {
-      state.phase = 'moored';
-      state.bannerT = 2.6;
+      ring.missed = true;
+      f.message = 'RING MISSED — the strip still counts';
     }
-  } else if (dist < SHIP.moorRadius && !cratesDone) {
-    state.events = ['The planters wave you off — seed pods first, pilot.'];
-  } else if (dist < SHIP.moorRadius + 6
-      && (Math.abs(s.vx) >= SHIP.moorMaxVx || Math.abs(s.vy) >= SHIP.moorMaxVy)) {
-    state.events = ['Too hot for the net — flare, bleed speed, then ease in.'];
+    f.messageT = 2.4;
   }
+
+  // Ground contact: a landing is judged, anything else is a crash.
+  const ground = terrainHeight(f.x, f.z);
+  if (f.y <= ground + 1.6) {
+    const gentle = f.vy > -4.2 && Math.abs(f.bank) < 14;
+    const aligned = Math.abs(headingDelta(f.heading, 0)) < 24;
+    if (onStrip(f.x, f.z) && gentle && aligned && f.speed < 46) {
+      f.state = 'landed';
+      f.y = ground + 1.6;
+      const ringBonus = f.ringsHit * 150;
+      const fuelBonus = Math.round(f.fuel * 4);
+      f.score += 800 + ringBonus + fuelBonus;
+      f.message = `LANDED — strip +800, rings +${ringBonus}, fuel +${fuelBonus}`;
+    } else if (gentle && f.speed < 30 && !onStrip(f.x, f.z)) {
+      f.state = 'crashed';
+      f.hull = 45;
+      f.message = 'PUT IT IN A PADDY — bent, not broken. R to retry';
+    } else {
+      f.state = 'crashed';
+      f.hull = 0;
+      f.message = f.vy <= -4.2 ? 'CAME DOWN TOO HARD' : 'CARTWHEELED OFF THE STRIP';
+    }
+    f.messageT = 99;
+  }
+  if (f.z > STRIP.z1 + 500 && f.state === 'flying') {
+    f.message = 'PAST THE STRIP — turn back, fuel permitting';
+    f.messageT = Math.max(f.messageT, 1.2);
+  }
+  if (f.messageT > 0 && f.messageT < 90) f.messageT -= dt;
+  return f;
 }
 
-export function advanceAfterMooring(state) {
-  startMission(state, state.mission + 1);
-  return state;
+export function altitudeAgl(f) {
+  return Math.max(0, f.y - terrainHeight(f.x, f.z));
 }
