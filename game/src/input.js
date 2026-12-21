@@ -1,63 +1,38 @@
-// Keyboard and mouse: W/S (or arrows) burner and vent, A/D prop,
-// SPACE drops a crate, B drops ballast. Mouse hold burns, mouse
-// position trims the prop. Edge actions queue once per press.
-
+// Keyboard + mouse. A/D or arrows bank, W/S pitch (W climbs),
+// Shift/Ctrl or R/F throttle, mouse position steers when held.
+// Returns a plain input object the physics step consumes.
 export function makeInput(canvas) {
   const keys = new Set();
-  const input = {
-    burner: false, vent: false, thrust: 0,
-    dropBallast: false, dropCrate: false,
-    mouseBurner: false, mouseThrust: 0, usingMouse: false,
-  };
-  const queued = { dropBallast: false, dropCrate: false, restart: false, pause: false, mute: false, start: false };
+  const mouse = { x: 0.5, y: 0.5, down: false };
+  addEventListener('keydown', (e) => {
+    keys.add(e.code);
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
+  });
+  addEventListener('keyup', (e) => keys.delete(e.code));
+  canvas.addEventListener('mousemove', (e) => {
+    const r = canvas.getBoundingClientRect();
+    mouse.x = (e.clientX - r.left) / r.width;
+    mouse.y = (e.clientY - r.top) / r.height;
+  });
+  canvas.addEventListener('mousedown', () => { mouse.down = true; });
+  addEventListener('mouseup', () => { mouse.down = false; });
 
-  window.addEventListener('keydown', (e) => {
-    const k = e.key.toLowerCase();
-    if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault();
-    if (e.repeat) return;
-    keys.add(k);
-    if (k === ' ') queued.dropCrate = true;
-    if (k === 'b') queued.dropBallast = true;
-    if (k === 'r') queued.restart = true;
-    if (k === 'p') queued.pause = true;
-    if (k === 'm') queued.mute = true;
-    if (k === 'enter') queued.start = true;
-  });
-  window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
-
-  canvas.addEventListener('pointerdown', () => {
-    input.mouseBurner = true; input.usingMouse = true; queued.start = true;
-  });
-  window.addEventListener('pointerup', () => { input.mouseBurner = false; });
-  canvas.addEventListener('pointermove', (e) => {
-    const rect = canvas.getBoundingClientRect();
-    const rel = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-    input.mouseThrust = Math.abs(rel) < 0.18 ? 0 : Math.sign(rel) * Math.min(1, Math.abs(rel));
-    if (Math.abs(rel) > 0.18) input.usingMouse = true;
-  });
-  canvas.addEventListener('contextmenu', (e) => {
-    e.preventDefault();
-    queued.dropCrate = true;
-  });
-
-  input.poll = () => {
-    input.burner = keys.has('w') || keys.has('arrowup') || input.mouseBurner;
-    input.vent = keys.has('s') || keys.has('arrowdown');
-    let thrust = 0;
-    if (keys.has('a') || keys.has('arrowleft')) thrust -= 1;
-    if (keys.has('d') || keys.has('arrowright')) thrust += 1;
-    if (thrust === 0 && input.usingMouse) thrust = input.mouseThrust;
-    input.thrust = thrust;
-    input.dropBallast = queued.dropBallast;
-    input.dropCrate = queued.dropCrate;
-    queued.dropBallast = false;
-    queued.dropCrate = false;
-    return input;
+  return {
+    keys, mouse,
+    read() {
+      let bank = 0, pitch = 0, throttleDelta = 0;
+      if (keys.has('KeyA') || keys.has('ArrowLeft')) bank -= 1;
+      if (keys.has('KeyD') || keys.has('ArrowRight')) bank += 1;
+      if (keys.has('KeyW') || keys.has('ArrowUp')) pitch += 1;
+      if (keys.has('KeyS') || keys.has('ArrowDown')) pitch -= 1;
+      if (keys.has('ShiftLeft') || keys.has('ShiftRight') || keys.has('KeyR')) throttleDelta += 1;
+      if (keys.has('ControlLeft') || keys.has('KeyF')) throttleDelta -= 1;
+      if (mouse.down) {
+        bank = Math.max(-1, Math.min(1, (mouse.x - 0.5) * 2.6));
+        pitch = Math.max(-1, Math.min(1, (0.5 - mouse.y) * 2.4));
+      }
+      return { bank, pitch, throttleDelta };
+    },
+    pressed(code) { return keys.has(code); },
   };
-  input.take = (name) => {
-    const v = queued[name];
-    queued[name] = false;
-    return v;
-  };
-  return input;
 }
