@@ -1,197 +1,163 @@
-// Drawing the wingsuit pilot: one human body stretched inside a
-// huge scarlet membrane, arms swept into wings, legs fused into a
-// tail fin. No engine, no rotor — the screenshot is the body
-// itself, pitched by dive and flare, speed lines trailing off the
-// wingtips when the dive is feeding her.
+// The triplane from directly behind — three stacked scarlet
+// wings, cream roundels, brass struts, a spinning prop disc and
+// a pilot's helmet. Drawn big and low-centre so the aircraft is
+// unmistakable in a thumbnail; it banks and pitches with physics.
+import { W, H, PALETTE, clamp, deg2rad } from './config.js';
 
-import { PALETTE, clamp } from './config.js';
-import { sx, sy } from './render-world.js';
-
-export function drawShip(ctx, state, cam) {
-  const s = state.ship;
-  const x = sx(cam, s.x);
-  const y = sy(cam, s.alt);
-  const speed = Math.hypot(s.vx, s.vy);
-  // Body pitch follows the flight path: nose-down in a dive,
-  // nose-up in a flare. This is the mechanic, drawn.
-  const pitch = clamp(Math.atan2(-s.vy, Math.max(4, Math.abs(s.vx))), -0.55, 0.62);
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(s.facing, 1);
-  ctx.rotate(pitch);
-
-  // Speed lines: only when the dive is paying out
-  if (speed > 13) {
-    ctx.strokeStyle = 'rgba(255,255,255,0.75)';
-    ctx.lineCap = 'round';
-    for (let i = 0; i < 7; i += 1) {
-      const ly = -52 + i * 17 + Math.sin(state.time * 13 + i * 2.1) * 3;
-      const len = 46 + (speed - 13) * 9 + (i % 3) * 22;
-      ctx.lineWidth = 2.4 + (i % 2);
-      ctx.beginPath();
-      ctx.moveTo(-118 - (i % 3) * 26, ly);
-      ctx.lineTo(-118 - (i % 3) * 26 - len, ly);
-      ctx.stroke();
-    }
-  }
-
-  // The membrane: one swept wing from wingtip to wingtip, belly
-  // sagging with lift. Scarlet top, cream underside panels.
-  const sag = clamp(speed * 0.9, 6, 22);
-  const wing = ctx.createLinearGradient(0, -70, 0, 60);
-  wing.addColorStop(0, '#e8442e');
-  wing.addColorStop(0.55, '#c22e1f');
-  wing.addColorStop(1, '#8f1d14');
-  ctx.fillStyle = wing;
+function wing(ctx, cx, cy, halfSpan, thick, fill) {
+  ctx.fillStyle = fill;
   ctx.beginPath();
-  ctx.moveTo(96, -6);                       // right wingtip (lead hand)
-  ctx.quadraticCurveTo(58, -34, 18, -30);   // leading edge to shoulder
-  ctx.quadraticCurveTo(-30, -38, -88, -44); // back arm swept up-back
-  ctx.quadraticCurveTo(-128, -30, -138, 6); // tail fin tip
-  ctx.quadraticCurveTo(-96, 26 + sag * 0.4, -52, 30 + sag * 0.6);
-  ctx.quadraticCurveTo(0, 44 + sag, 44, 30 + sag * 0.5); // belly
-  ctx.quadraticCurveTo(80, 16, 96, -6);
+  ctx.moveTo(cx - halfSpan, cy + thick * 0.4);
+  ctx.quadraticCurveTo(cx - halfSpan, cy - thick, cx - halfSpan + thick * 2.2, cy - thick);
+  ctx.lineTo(cx + halfSpan - thick * 2.2, cy - thick);
+  ctx.quadraticCurveTo(cx + halfSpan, cy - thick, cx + halfSpan, cy + thick * 0.4);
+  ctx.quadraticCurveTo(cx, cy + thick * 1.25, cx - halfSpan, cy + thick * 0.4);
   ctx.closePath();
   ctx.fill();
-  ctx.strokeStyle = 'rgba(70,10,6,0.8)';
-  ctx.lineWidth = 2.6;
-  ctx.stroke();
-
-  // Membrane ribs + cream panels so the wing reads as fabric
-  ctx.save();
-  ctx.clip();
-  ctx.fillStyle = 'rgba(244,234,210,0.92)';
-  ctx.beginPath();
-  ctx.moveTo(-138, 6);
-  ctx.quadraticCurveTo(-70, 34 + sag * 0.5, 0, 44 + sag);
-  ctx.quadraticCurveTo(60, 34, 96, -6);
-  ctx.quadraticCurveTo(40, 8, -20, 10);
-  ctx.quadraticCurveTo(-90, 12, -138, 6);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(70,10,6,0.45)';
+  ctx.strokeStyle = 'rgba(28,39,51,0.55)';
   ctx.lineWidth = 2;
-  for (let i = -5; i <= 5; i += 1) {
-    ctx.beginPath();
-    ctx.moveTo(i * 17, -34);
-    ctx.quadraticCurveTo(i * 21, 4, i * 24, 40 + sag);
-    ctx.stroke();
-  }
-  ctx.fillStyle = '#17303a';
-  ctx.font = 'bold 17px Georgia, serif';
-  ctx.textAlign = 'center';
-  ctx.fillText('SEED RUN', -6, 30 + sag * 0.55);
-  ctx.restore();
-
-  // Body core inside the suit: torso, harness, chest altimeter
-  ctx.fillStyle = '#17303a';
-  ctx.beginPath();
-  ctx.ellipse(6, -2, 52, 17, -0.06, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#ffd75e';
-  ctx.fillRect(-16, -14, 7, 26);
-  ctx.fillRect(22, -15, 7, 26);
-  ctx.fillStyle = '#f4ead2';
-  ctx.beginPath(); ctx.arc(38, -4, 9, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = '#17303a'; ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(38, -4);
-  ctx.lineTo(38 + Math.cos(-s.alt * 0.05) * 7, -4 + Math.sin(-s.alt * 0.05) * 7);
   ctx.stroke();
-
-  // Legs fused into the tail, boots together at the fin
-  ctx.strokeStyle = '#17303a';
-  ctx.lineWidth = 13;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(-40, 2);
-  ctx.quadraticCurveTo(-92, -2, -126, 2);
-  ctx.stroke();
-  ctx.fillStyle = '#2b2b2b';
-  ctx.beginPath();
-  ctx.ellipse(-134, 2, 13, 7, 0.2, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Arms: lead arm reaching into the dive, back arm swept
-  ctx.strokeStyle = '#a82418';
-  ctx.lineWidth = 12;
-  ctx.beginPath();
-  ctx.moveTo(34, -12);
-  ctx.quadraticCurveTo(70, -18, 94, -8);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(-6, -14);
-  ctx.quadraticCurveTo(-52, -30, -86, -42);
-  ctx.stroke();
-  ctx.fillStyle = '#e8b48a';
-  ctx.beginPath(); ctx.arc(97, -7, 7, 0, Math.PI * 2); ctx.fill();
-  ctx.beginPath(); ctx.arc(-89, -43, 7, 0, Math.PI * 2); ctx.fill();
-
-  // Helmet + goggles + grin, scarf streaming in the slipstream
-  ctx.fillStyle = '#ffd75e';
-  ctx.beginPath(); ctx.arc(66, -18, 17, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#e8b48a';
-  ctx.beginPath(); ctx.arc(72, -13, 12, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#17303a';
-  ctx.fillRect(70, -21, 15, 7);
-  ctx.strokeStyle = '#7a3a20';
-  ctx.lineWidth = 2.4;
-  ctx.beginPath();
-  ctx.arc(76, -7, 5.5, 0.15 * Math.PI, 0.85 * Math.PI);
-  ctx.stroke();
-  ctx.strokeStyle = '#1fa8a0';
-  ctx.lineWidth = 6;
-  const wave = Math.sin(state.time * 11) * 5;
-  ctx.beginPath();
-  ctx.moveTo(54, -12);
-  ctx.quadraticCurveTo(18, -22 + wave, -26, -14 - wave);
-  ctx.stroke();
-
-  // Seed pods slung on the belly + thermal flares on the belt
-  for (let i = 0; i < s.crates; i += 1) {
-    const cx2 = 18 - i * 34;
-    ctx.fillStyle = '#4a7d2e';
-    ctx.beginPath();
-    ctx.ellipse(cx2, 34 + sag * 0.7, 13, 17, 0.3, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#2e5219'; ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(cx2 - 8, 24 + sag * 0.7);
-    ctx.quadraticCurveTo(cx2, 34 + sag * 0.7, cx2 + 8, 46 + sag * 0.7);
-    ctx.stroke();
-    ctx.fillStyle = '#7ee2a0';
-    ctx.beginPath();
-    ctx.ellipse(cx2 + 6, 20 + sag * 0.7, 7, 4, -0.7, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  for (let i = 0; i < s.ballast; i += 1) {
-    ctx.fillStyle = '#ff9a3d';
-    ctx.fillRect(-44 + i * 13, 12, 8, 15);
-    ctx.strokeStyle = '#7a3a10'; ctx.lineWidth = 1.3;
-    ctx.strokeRect(-44 + i * 13, 12, 8, 15);
-  }
-
-  // Flare wash: membrane biting the air
-  if (s.burnerOn) {
-    ctx.strokeStyle = 'rgba(255,255,255,0.7)';
-    ctx.lineWidth = 3;
-    for (let i = 0; i < 3; i += 1) {
-      const t = (state.time * 1.9 + i / 3) % 1;
-      ctx.beginPath();
-      ctx.ellipse(-10, 52 + t * 30, 52 + t * 96, 8 + t * 9, 0, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    ctx.fillStyle = 'rgba(255,214,110,0.98)';
-    ctx.font = 'bold 16px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('FLARE!', 0, -66);
-  }
-  if (s.ventOn) {
-    ctx.fillStyle = 'rgba(255,122,89,0.98)';
-    ctx.font = 'bold 16px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('DIVE!', 0, -66);
-  }
-
-  ctx.restore();
 }
+
+function roundel(ctx, x, y, r) {
+  ctx.fillStyle = PALETTE.cream;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = PALETTE.scarlet;
+  ctx.beginPath(); ctx.arc(x, y, r * 0.62, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#2e5f8a';
+  ctx.beginPath(); ctx.arc(x, y, r * 0.3, 0, Math.PI * 2); ctx.fill();
+}
+
+export function drawTriplane(ctx, f) {
+  const cx = W / 2;
+  const cy = H * 0.66 - f.pitch * 2.4;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(deg2rad(f.bank * 0.92));
+  const bob = Math.sin(f.t * 7) * 1.6;
+  ctx.translate(0, bob);
+
+  // Propeller disc, blurred ahead of the fuselage.
+  ctx.fillStyle = 'rgba(60,48,36,0.20)';
+  ctx.beginPath(); ctx.ellipse(0, -34, 96, 96, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(60,48,36,0.35)';
+  ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.ellipse(0, -34, 96, 96, 0, 0, Math.PI * 2); ctx.stroke();
+  const pa = f.t * (14 + f.throttle * 40);
+  ctx.strokeStyle = 'rgba(90,64,40,0.75)';
+  ctx.lineWidth = 9;
+  ctx.beginPath();
+  ctx.moveTo(Math.cos(pa) * -88, -34 + Math.sin(pa) * -88);
+  ctx.lineTo(Math.cos(pa) * 88, -34 + Math.sin(pa) * 88);
+  ctx.stroke();
+
+  // Tailplane + fin (nearest the camera, drawn first).
+  wing(ctx, 0, 58, 108, 13, PALETTE.scarlet);
+  ctx.fillStyle = PALETTE.cream;
+  ctx.beginPath();
+  ctx.moveTo(-6, 62); ctx.lineTo(0, 6); ctx.lineTo(30, 30); ctx.lineTo(12, 62);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(28,39,51,0.5)'; ctx.lineWidth = 2; ctx.stroke();
+  roundel(ctx, 12, 44, 11);
+
+  // Fuselage tapering away from the camera.
+  const body = ctx.createLinearGradient(-34, 0, 34, 0);
+  body.addColorStop(0, '#8f1d22');
+  body.addColorStop(0.5, PALETTE.scarlet);
+  body.addColorStop(1, '#8f1d22');
+  ctx.fillStyle = body;
+  ctx.beginPath();
+  ctx.moveTo(-30, 66);
+  ctx.quadraticCurveTo(-40, -6, -20, -52);
+  ctx.quadraticCurveTo(0, -66, 20, -52);
+  ctx.quadraticCurveTo(40, -6, 30, 66);
+  ctx.quadraticCurveTo(0, 78, -30, 66);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(28,39,51,0.55)'; ctx.stroke();
+  // Cream cheatline + exhaust stubs.
+  ctx.fillStyle = PALETTE.cream;
+  ctx.fillRect(-31, 30, 62, 9);
+  ctx.fillStyle = PALETTE.brass;
+  ctx.fillRect(-42, -18, 10, 26);
+  ctx.fillRect(32, -18, 10, 26);
+
+  // Three stacked wings — the silhouette that names the aircraft.
+  wing(ctx, 0, 26, 238, 17, PALETTE.scarlet);   // lower
+  wing(ctx, 0, -22, 268, 18, '#d0342c');        // middle
+  wing(ctx, 0, -72, 298, 19, PALETTE.scarlet);  // top
+  roundel(ctx, -232, -78, 24);
+  roundel(ctx, 232, -78, 24);
+  roundel(ctx, -196, 20, 19);
+  roundel(ctx, 196, 20, 19);
+  // Wing ribs.
+  ctx.strokeStyle = 'rgba(255,240,210,0.35)';
+  ctx.lineWidth = 2;
+  for (const [wy, span] of [[-72, 290], [-22, 260], [26, 230]]) {
+    for (let x = -span + 34; x < span; x += 42) {
+      ctx.beginPath(); ctx.moveTo(x, wy - 12); ctx.lineTo(x, wy + 8); ctx.stroke();
+    }
+  }
+  // Interplane struts.
+  ctx.strokeStyle = PALETTE.brass;
+  ctx.lineWidth = 6;
+  for (const sx of [-196, -118, 118, 196]) {
+    ctx.beginPath(); ctx.moveTo(sx, 24); ctx.lineTo(sx * 1.06, -70); ctx.stroke();
+  }
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = 'rgba(28,39,51,0.6)';
+  for (const sx of [-196, 118]) {
+    ctx.beginPath(); ctx.moveTo(sx, 24); ctx.lineTo(sx * 1.06 + 78, -70); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(sx + 78, 24); ctx.lineTo(sx * 1.06, -70); ctx.stroke();
+  }
+
+  // Cockpit, pilot helmet + scarf streaming in the slipstream.
+  ctx.fillStyle = '#3a2a1e';
+  ctx.beginPath(); ctx.ellipse(0, -8, 24, 17, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#e8b98a';
+  ctx.beginPath(); ctx.arc(0, -16, 15, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#6b4a2f';
+  ctx.beginPath(); ctx.arc(0, -20, 15.5, Math.PI, Math.PI * 2); ctx.fill();
+  ctx.fillRect(-15.5, -21, 31, 5);
+  ctx.strokeStyle = PALETTE.cream;
+  ctx.lineWidth = 7;
+  ctx.lineCap = 'round';
+  const flutter = Math.sin(f.t * 11) * 6;
+  ctx.beginPath();
+  ctx.moveTo(8, -8);
+  ctx.quadraticCurveTo(30, 6 + flutter, 24, 34 + flutter);
+  ctx.stroke();
+  ctx.lineCap = 'butt';
+
+  // Fixed undercarriage.
+  ctx.strokeStyle = '#4a3826';
+  ctx.lineWidth = 6;
+  ctx.beginPath(); ctx.moveTo(-24, 52); ctx.lineTo(-58, 96); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(24, 52); ctx.lineTo(58, 96); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-58, 96); ctx.lineTo(58, 96); ctx.stroke();
+  for (const wx of [-62, 62]) {
+    ctx.fillStyle = '#22282e';
+    ctx.beginPath(); ctx.ellipse(wx, 100, 13, 19, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = PALETTE.cream;
+    ctx.beginPath(); ctx.ellipse(wx, 100, 6, 9, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+
+  // Speed streaks at the frame edges when fast or diving.
+  if (f.speed > 44 || f.pitch < -9) {
+    ctx.strokeStyle = 'rgba(255,250,240,0.5)';
+    ctx.lineWidth = 3;
+    for (let i = 0; i < 10; i++) {
+      const y = 90 + ((i * 137 + Math.floor(f.t * 900)) % 520);
+      const x = i % 2 ? W - 30 - (i * 23) % 90 : 30 + (i * 29) % 90;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + 44); ctx.stroke();
+    }
+  }
+  if (f.stall) {
+    ctx.fillStyle = 'rgba(193,39,45,0.92)';
+    ctx.font = '800 34px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('STALL — NOSE DOWN, DIVE!', W / 2, 150);
+  }
+}
+export const planeScreenY = () => H * 0.66;
+export { clamp };
