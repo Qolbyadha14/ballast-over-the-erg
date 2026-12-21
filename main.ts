@@ -1,4 +1,4 @@
-// Rotor Over the Acacia — airship mooring run over a dune sea.
+// Membrane Over the Mangrove — wingsuit seed run over a mangrove swamp.
 // Hands the game in (Node 22, standard library only): copies
 // game/ and screenshots/ from beside this
 // file to /output and writes /output/dossier.json with the kit's
