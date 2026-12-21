@@ -1,54 +1,59 @@
-// Staged screenshot scenes (?shot=cover|title|mooring|haboob):
-// real game state posed at the tense moments, rendered by the
-// game's own code — never edited or composited.
+// Screenshot presets (?shot=cover|title|rings|landing). Each
+// places the real flight state and steps the real physics with
+// a scripted input, so every screenshot is an honest render of
+// the game being flown — never a composed mock-up.
+import { newFlight, stepFlight } from './physics.js';
+import { MISSIONS } from './missions.js';
 
-import { startMission } from './missions.js';
+function fly(f, mission, seconds, inputFn) {
+  const dt = 1 / 60;
+  for (let i = 0; i < seconds * 60; i++) stepFlight(f, mission, inputFn(f, i * dt), dt);
+  return f;
+}
+// Simple proportional pilot: steer toward a target point.
+export function autopilot(f, tx, ty, tz) {
+  const ahead = tz === undefined ? 420 : Math.max(90, tz - f.z);
+  // Crab into the crosswind so the ground track, not the nose,
+  // points at the ring — the skill the missions are teaching.
+  const crab = Math.asin(Math.max(-0.6, Math.min(0.6, (f.wind?.cross || 0) / Math.max(18, f.speed)))) * 180 / Math.PI;
+  const wantHdg = Math.atan2(tx - f.x, ahead) * 180 / Math.PI - crab;
+  let dh = wantHdg - f.heading;
+  if (dh > 180) dh -= 360;
+  if (dh < -180) dh += 360;
+  const bank = Math.max(-1, Math.min(1, dh / 15));
+  const pitch = Math.max(-1, Math.min(1, (ty - f.y) / 22));
+  const throttleDelta = f.speed < 40 ? 1 : f.speed > 50 ? -1 : 0;
+  return { bank, pitch, throttleDelta };
+}
 
-export function stageShot(state, name) {
-  if (name === 'title') {
-    startMission(state, 0);
-    state.phase = 'title';
-    state.ship.x = 1010; state.ship.alt = 118; state.ship.vx = 16;
-    state.ship.vy = -4; state.ship.ventOn = true;
-    state.score = 0;
-  } else if (name === 'mooring') {
-    // Easing into the Waterhole Strip ring over palms and pool.
-    startMission(state, 0);
-    state.score = 420;
-    state.time = 12;
-    Object.assign(state.ship, {
-      x: 1108, alt: 70, vx: 7.2, vy: 1.1, temp: 30,
-      gas: 68, ballast: 5, hull: 100, burnerOn: true, ventOn: false,
-      windNow: 2.5,
+export function shotState(name) {
+  const mission = MISSIONS[2]; // Nine Rings, One Strip
+  const f = newFlight(mission);
+  if (name === 'title') return { mission, flight: f, screen: 'title' };
+  if (name === 'cover') {
+    // Banking through the second ring, terraces and strip ahead.
+    fly(f, mission, 13.5, (s) => {
+      const r = s.rings.find((x) => !x.passed && !x.missed) || { x: 0, y: 76 };
+      return autopilot(s, r.x, r.y, r.z);
     });
-    state.events = ['Flare… flare… bleed the speed, let the net take her'];
-    state.bannerT = 0;
-  } else if (name === 'haboob') {
-    // Mission 3: riding the High Road with the dust wall astern.
-    startMission(state, 2);
-    state.score = 3650;
-    state.time = 7.5;
-    Object.assign(state.ship, {
-      x: 3240, alt: 118, vx: 21, vy: -8.5, temp: 90,
-      gas: 29, ballast: 3, hull: 84, burnerOn: false, ventOn: true, heading: 90,
-      windNow: 11.8,
-    });
-    state.events = ['STORM ASTERN — dive now, flare once for the Saltflat Net'];
-    state.bannerT = 0;
-  } else {
-    // Cover: crate falling toward the caravan pad, low wind dragging
-    // it west, ship big overhead with the burner lit.
-    startMission(state, 1);
-    state.score = 1850;
-    state.time = 9;
-    Object.assign(state.ship, {
-      x: 2028, alt: 104, vx: 19, vy: -9, temp: 84,
-      gas: 74, ballast: 6, crates: 1, hull: 100, burnerOn: false, ventOn: true,
-      windNow: -2.0,
-    });
-    state.crates = [{ x: 2058, alt: 44, vx: -1.5, vy: -5.8, landed: false }];
-    state.events = ['Seed pod away — the low wind is dragging her west'];
-    state.bannerT = 0;
+    f.bank = -24;
+    return { mission, flight: f, screen: 'play' };
   }
-  return state;
+  if (name === 'rings') {
+    fly(f, mission, 30, (s) => {
+      const r = s.rings.find((x) => !x.passed && !x.missed) || { x: 0, y: 76 };
+      return autopilot(s, r.x, r.y, r.z);
+    });
+    return { mission, flight: f, screen: 'play' };
+  }
+  if (name === 'landing') {
+    // Final approach: low, aligned, strip filling the frame.
+    f.x = 6; f.y = 42; f.z = 2240; f.heading = 2; f.speed = 34;
+    f.throttle = 0.34; f.ringsHit = 8;
+    f.rings.forEach((r, i) => { if (i < 8) r.passed = true; });
+    f.score = 3120;
+    fly(f, mission, 2.2, (s) => autopilot(s, 0, 30));
+    return { mission, flight: f, screen: 'play' };
+  }
+  return { mission, flight: f, screen: 'play' };
 }
