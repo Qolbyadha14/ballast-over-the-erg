@@ -1,6 +1,9 @@
-// Airship physics: heat is lift, ballast is spent lift, the wind
-// layer owns your course, and the mooring ring only takes a ship
-// that arrives slow. Fixed-step, deterministic, no clock, no dice.
+// Wingsuit physics: altitude is fuel, speed is lift. Dive (S)
+// trades height for speed, flare (W) trades speed back for
+// height and burns stamina, carve (A/D) rolls the membrane.
+// Too slow and the wing stalls — sink rate explodes. The capture
+// net takes a pilot who arrives flared, not one who arrives hot.
+// Fixed-step, deterministic, no clock, no dice.
 
 import { SHIP, WORLD, clamp } from './config.js';
 import { windAt } from './wind.js';
@@ -15,27 +18,21 @@ export function stepShip(state, input, dt) {
   const wind = windAt(m, s.alt, state.time);
   s.windNow = wind;
 
-  // --- rotor: an unpowered rotor only lifts while air moves
-  // through it. Airspeed feeds rpm; flying slow starves it, the
-  // prerotator (W, burns fuel) spins it back up, flaring (S)
-  // brakes the disc. temp carries rotor rpm x10 internally.
+  // --- membrane: temp carries airspeed energy x4 internally.
+  // W = flare (needs stamina), S = dive.
   s.burnerOn = Boolean(input.burner && s.gas > 0);
   s.ventOn = Boolean(input.vent);
-  if (s.burnerOn) {
-    s.temp += SHIP.burnerHeat * dt;
-    s.gas = Math.max(0, s.gas - 3.4 * dt);
-  }
-  if (s.ventOn) s.temp -= SHIP.ventCool * dt;
-  const rotorEq = clamp(30 + Math.abs(s.vx) * 2.6, 30, 80);
-  s.temp += (rotorEq - s.temp) * 0.16 * dt;
-  s.temp = clamp(s.temp, 8, 118);
+  if (s.burnerOn) s.gas = Math.max(0, s.gas - 5.5 * dt);
+  else s.gas = Math.min(100, s.gas + 1.6 * dt); // arms recover
+  const speed0 = Math.hypot(s.vx, s.vy);
+  s.temp = clamp(speed0 * 4, 8, 118);
 
   // --- ballast: one-way lift ---
   if (input.dropBallast && s.ballast > 0) {
     s.ballast -= 1;
     state.stats.ballastUsed += 1;
-    s.vy += SHIP.ballastKick;
-    state.events = [`Jump charge spent — ${s.ballast} charges left`];
+    s.vy += SHIP.ballastKick + 1.4;
+    state.events = [`Thermal flare popped — ${s.ballast} flares left`];
     state.dropped.push({ x: s.x, alt: s.alt - SHIP.gondolaDrop, vx: s.vx, vy: -1, kind: 'ballast' });
   }
 
@@ -43,19 +40,27 @@ export function stepShip(state, input, dt) {
   if (input.dropCrate && s.crates > 0) {
     s.crates -= 1;
     state.crates.push({ x: s.x, alt: s.alt - SHIP.gondolaDrop - 1, vx: s.vx, vy: s.vy - 0.5, landed: false });
-    state.events = ['Crate away — watch the low wind take it'];
+    state.events = ['Seed pod away — watch the low wind take it'];
   }
 
-  // --- vertical: buoyancy against drag ---
-  const lift = (s.temp - SHIP.tempNeutral) * SHIP.liftPerDegree;
-  s.vy += lift * dt;
-  s.vy -= s.vy * SHIP.verticalDrag * dt;
-  s.vy = clamp(s.vy, -9, 9);
+  // --- glide: sink rate is set by airspeed. Fast wing, shallow
+  // sink; slow wing stalls and drops. Dive steepens and
+  // accelerates; flare converts speed into a climb, briefly.
+  const airspeed = Math.abs(s.vx);
+  const sink = clamp(6.8 - airspeed * 0.44, 0.4, 6.8);
+  let targetVy = -sink;
+  if (s.ventOn) targetVy = -sink - 7.5;              // dive
+  if (s.burnerOn) targetVy = clamp(airspeed * 0.38 - 2.0, -6, 6.5); // flare
+  s.vy += (targetVy - s.vy) * Math.min(1, 1.5 * dt);
+  s.vy = clamp(s.vy, -16, 9);
 
-  // --- horizontal: prop thrust, drag, wind grip ---
-  s.vx += input.thrust * SHIP.thrustAccel * dt;
-  s.vx -= s.vx * SHIP.horizontalDrag * dt;
-  s.vx += (wind - s.vx) * SHIP.windGrip * dt;
+  // --- horizontal: carve, energy exchange, wind grip ---
+  const dir = s.vx >= 0 ? 1 : -1;
+  if (s.ventOn) s.vx += dir * 6.5 * dt;              // height -> speed
+  if (s.burnerOn) s.vx -= dir * Math.min(airspeed, 4.2) * dt; // speed -> height
+  s.vx += input.thrust * 3.6 * dt;                   // carve
+  s.vx += (dir * 13.5 - s.vx) * 0.10 * dt;          // membrane cruise pull
+  s.vx += (wind - s.vx) * 0.10 * dt;
   s.vx = clamp(s.vx, -SHIP.maxSpeed, SHIP.maxSpeed);
   if (Math.abs(input.thrust) > 0.05) s.facing = input.thrust > 0 ? 1 : -1;
   else if (Math.abs(s.vx) > 1.2) s.facing = s.vx > 0 ? 1 : -1;
@@ -78,26 +83,26 @@ export function stepShip(state, input, dt) {
   if (keel <= ground) {
     const impact = Math.abs(s.vy) + Math.abs(s.vx) * 0.35;
     s.alt = ground + SHIP.gondolaDrop;
-    if (s.vy < -2.2 || Math.abs(s.vx) > 6) {
+    if (s.vy < -3.6 || Math.abs(s.vx) > 15) {
       const dmg = Math.round((impact - 2) * 6);
       if (dmg > 0) {
         s.hull -= dmg;
         state.shake = Math.min(1, dmg / 22);
-        state.events = [`Skids scraped the savanna — hull ${Math.max(0, s.hull)}%`];
+        state.events = [`Membrane scraped the mangrove — hull ${Math.max(0, s.hull)}%`];
       }
     }
     s.vy = Math.max(0, s.vy);
     s.vx *= Math.max(0, 1 - 2.2 * dt);
     s.grounded = true;
-    if (s.gas <= 0 && s.ballast === 0 && s.temp < SHIP.tempNeutral - 6) {
+    if (Math.abs(s.vx) < 3.2 && s.ballast === 0) {
       state.phase = 'lost';
-      state.events = ['Stranded in the grass — no fuel, no jump charge, rotor still. Press R.'];
+      state.events = ['Down in the swamp — no stamina, no flare left. Press R.'];
     }
   }
   if (s.hull <= 0) {
     s.hull = 0;
     state.phase = 'lost';
-    state.events = ['The rotor is bent beyond flying. Press R to refly the sortie.'];
+    state.events = ['The membrane is torn beyond flying. Press R to refly.'];
   }
 
   stepCrates(state, dt);
@@ -160,10 +165,10 @@ function checkMooring(state) {
       state.bannerT = 2.6;
     }
   } else if (dist < SHIP.moorRadius && !cratesDone) {
-    state.events = ['The rangers wave you off — crates first, pilot.'];
+    state.events = ['The planters wave you off — seed pods first, pilot.'];
   } else if (dist < SHIP.moorRadius + 6
       && (Math.abs(s.vx) >= SHIP.moorMaxVx || Math.abs(s.vy) >= SHIP.moorMaxVy)) {
-    state.events = ['Too hot for the gate — kill the way on her, then ease in.'];
+    state.events = ['Too hot for the net — flare, bleed speed, then ease in.'];
   }
 }
 
