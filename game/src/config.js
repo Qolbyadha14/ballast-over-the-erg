@@ -1,15 +1,15 @@
-// Rotor Over the Acacia — tuning constants and palette.
-// An airship is flown with heat, not wings: the burner warms the
-// envelope, the vent cools it, ballast is lift you can only spend
-// once, and the wind changes direction with altitude, so choosing
-// a height is choosing a course.
+// Membrane Over the Mangrove — tuning constants and palette.
+// A wingsuit has no engine: altitude is fuel, speed is lift.
+// Dive to buy speed with height, flare to buy height back with
+// speed, stall if you get greedy. Wind layers still own the
+// course, so choosing a height is choosing a direction.
 
 export const VIEW = { w: 1280, h: 720, panelH: 124, sx: 4.4, sy: 3.3 };
 export const WORLD = { minX: 40, maxX: 3560, ceiling: 215 };
 
 export const SHIP = {
   envelopeLen: 54,        // metres, nose to tail
-  gondolaDrop: 10.5,      // gondola keel below envelope centre
+  gondolaDrop: 2.5,       // belly below body centre
   tempAmbient: 34,        // envelope drifts toward this
   tempNeutral: 52,        // lift zero here (before jump charges spent)
   burnerHeat: 26,         // degrees per second while burning
@@ -22,20 +22,20 @@ export const SHIP = {
   thrustAccel: 3.4,       // propeller, metres per second squared
   horizontalDrag: 0.14,
   windGrip: 0.22,         // how fast the wind takes hold of the hull
-  maxSpeed: 19,
-  moorRadius: 17,         // capture ring around a mast head
-  moorMaxVx: 2.4,
-  moorMaxVy: 1.8,
+  maxSpeed: 26,
+  moorRadius: 27,         // capture net between mangrove poles
+  moorMaxVx: 8.5,
+  moorMaxVy: 4.4,
 };
 
 export const PALETTE = {
-  skyTop: '#5fb6d9', skyMid: '#cfe8c8', skyLow: '#f9df9e',
+  skyTop: '#3d8fa8', skyMid: '#a8d8b8', skyLow: '#f2e3a0',
   sun: '#fff3c4', sunCore: '#ffe89a',
-  duneFar: '#c9b458', duneMid: '#b3a04a', duneNear: '#9a8f3c',
-  duneShade: '#6f7030', saltPan: '#e8ddba',
-  oasis: '#1fa8a0', oasisDeep: '#147a7d', palm: '#4a7d2e',
-  palmDark: '#33541f', tent: '#8a4b2d', rock: '#9c5a3c',
-  rockDark: '#743f27', mast: '#5d4030',
+  duneFar: '#5d8a5a', duneMid: '#47784a', duneNear: '#35663c',
+  duneShade: '#234d2c', saltPan: '#cfe0b8',
+  oasis: '#1f9e8f', oasisDeep: '#116b63', palm: '#2e7d32',
+  palmDark: '#1b4d24', tent: '#6b4a2d', rock: '#5d6b52',
+  rockDark: '#3d4a38', mast: '#4a3520',
   envelope: '#f4ead2', envelopeStripe: '#d94f2a', envelopeTrim: '#1f4d3a',
   gondola: '#6b4429', brass: '#c9973f',
   panel: '#17303a', panelEdge: '#c9973f', ink: '#f4ead2',
