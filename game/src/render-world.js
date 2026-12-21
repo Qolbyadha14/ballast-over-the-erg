@@ -271,7 +271,7 @@ function drawCaravan(ctx, cam, state) {
   ctx.fillStyle = PALETTE.lampOn;
   ctx.font = 'bold 17px Georgia, serif';
   ctx.textAlign = 'center';
-  ctx.fillText('RANGER PAD — DROP MEDICINE HERE', cx, gy - 74);
+  ctx.fillText('PLANTING PAD — DROP SEED PODS HERE', cx, gy - 74);
   // Camels and tents waiting for the water
   camel(ctx, cx - 300, gy + 16, 1.25, 1);
   camel(ctx, cx - 248, gy + 22, 1.05, 1);
@@ -283,7 +283,7 @@ function drawCaravan(ctx, cam, state) {
     ctx.fillRect(cx - 108, gy - 62, 216, 24);
     ctx.fillStyle = PALETTE.lampOn;
     ctx.font = 'bold 15px Georgia, serif';
-    ctx.fillText(`CRATES LANDED ${state.cratesLanded} / 2`, cx, gy - 45);
+    ctx.fillText(`SEED PODS LANDED ${state.cratesLanded} / 2`, cx, gy - 45);
   }
 }
 
